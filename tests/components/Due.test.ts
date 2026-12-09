@@ -300,20 +300,33 @@ describe('Due (interactive edit flow)', () => {
     expect(container.querySelector('input.task-card-due')).toBeNull();
   });
 
-  test('Enter chooses a parsed value before a second Enter commits it', async () => {
+  test('one Enter on a highlighted suggestion applies it and closes the editor', async () => {
     const { container, syncManager } = renderInteractiveDue(dueDate('2026-07-08'));
     const input = await openDueEditor(container);
     await fireEvent.input(input, { target: { value: 'tomorrow at midnight' } });
 
     await fireEvent.keyDown(input, { key: 'Enter' });
-    expect(input.value).toBe('2026-07-07T00:00');
-    expect(syncManager.updateObsidianTaskAttribute).not.toHaveBeenCalled();
-
-    await fireEvent.keyDown(input, { key: 'Enter' });
+    expect(syncManager.updateObsidianTaskAttribute).toHaveBeenCalledTimes(1);
     expect(syncManager.updateObsidianTaskAttribute).toHaveBeenCalledWith(
       'due',
       expect.objectContaining({ date: '2026-07-07', time: '00:00' })
     );
+    expect(container.querySelector('input.task-card-due')).toBeNull();
+    expect(container.querySelector('.task-card-value-suggestions')).toBeNull();
+  });
+
+  test('clicking a suggestion commits it and closes the editor', async () => {
+    const { container, syncManager } = renderInteractiveDue(dueDate('2026-07-08'));
+    const input = await openDueEditor(container);
+    await fireEvent.input(input, { target: { value: 'tomorrow at midnight' } });
+
+    const option = container.querySelector('button.task-card-value-suggestion')!;
+    await fireEvent.mouseDown(option);
+    expect(syncManager.updateObsidianTaskAttribute).toHaveBeenCalledWith(
+      'due',
+      expect.objectContaining({ date: '2026-07-07', time: '00:00' })
+    );
+    expect(container.querySelector('input.task-card-due')).toBeNull();
   });
 
   test('emptying the editor clears the due date on commit', async () => {
@@ -327,5 +340,37 @@ describe('Due (interactive edit flow)', () => {
       'due',
       null
     );
+  });
+
+  describe('prefix icon', () => {
+    // AlertTriangle path starts with "m21.73 18"; CalendarClock has "M16 2v4"
+    const iconKind = (container: HTMLElement) => {
+      const svg = container.querySelector('.task-card-due-prefix svg')!;
+      expect(svg).not.toBeNull();
+      if (svg.innerHTML.includes('m21.73 18')) return 'warning';
+      if (svg.innerHTML.includes('M16 2v4')) return 'calendar';
+      return 'unknown';
+    };
+
+    test('future due date uses the neutral calendar icon, not the warning triangle', () => {
+      const { container } = renderDue(dueDate('2026-12-12'));
+      expect(iconKind(container)).toBe('calendar');
+    });
+
+    test('same-day due date uses the neutral calendar icon', () => {
+      const { container } = renderDue(dueDate('2026-07-06', '13:30'));
+      expect(iconKind(container)).toBe('calendar');
+    });
+
+    test('overdue unfinished task keeps the warning icon', () => {
+      const { container } = renderDue(dueDate('2026-07-05', '08:00'));
+      expect(container.querySelector('.task-card-due-container')!.classList.contains('passDue')).toBe(true);
+      expect(iconKind(container)).toBe('warning');
+    });
+
+    test('overdue completed task uses the neutral calendar icon', () => {
+      const { container } = renderDue(dueDate('2026-07-05', '08:00'), { completed: true });
+      expect(iconKind(container)).toBe('calendar');
+    });
   });
 });

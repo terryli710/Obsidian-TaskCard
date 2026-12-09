@@ -32,3 +32,5 @@ userData
 /demos/readme-showcase/*.jpg
 /demos/readme-showcase/framed-video-still.png
 /demos/matrix-card-alignment/*.jpg
+.redline/
+docs/launch/ui-review/

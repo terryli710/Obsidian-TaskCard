@@ -1,6 +1,5 @@
 <script lang="ts">
     import { ObsidianTaskSyncManager } from '../taskModule/taskSyncManager';
-    import { tick } from 'svelte';
     import { DescriptionParser } from '../taskModule/description';
     import { ObsidianTask } from "../taskModule/task";
     import { descriptionMarkdownForDisplay, descriptionTaskLines } from '../taskModule/descriptionMarkdown';
@@ -68,22 +67,16 @@
     $: displayMarkdown = descriptionMarkdownForDisplay(
         description ?? '', get(SettingStore).parsingSettings.indicatorTag);
 
-    async function enableEditMode(event: MouseEvent | KeyboardEvent) {
+    function enableEditMode(event: MouseEvent | KeyboardEvent) {
         if (isMarkdownControl(event)) return;
         event.stopPropagation();
         if ('key' in event) {
             if (event.key === 'Enter' || event.key === ' ') {
                 event.preventDefault();
                 taskSyncManager.taskCardStatus.descriptionStatus = 'editing';
-                await tick();
-                focusAndSelect(inputElement);
-                adjustHeightForTextArea();
             }
         } else {
             taskSyncManager.taskCardStatus.descriptionStatus = 'editing';
-            await tick();
-            focusAndSelect(inputElement);
-            adjustHeightForTextArea();
         }
     }
 
@@ -113,14 +106,21 @@
         }
     }
 
+    // Grow with content and shrink back when lines are deleted: reset to
+    // auto first so scrollHeight reflects the content, not the old height.
     function adjustHeightForTextArea() {
+        if (!inputElement) return;
         inputElement.style.height = 'auto';
-        inputElement.style.height = `${inputElement.scrollHeight + 4}px`;
+        inputElement.style.height = `${inputElement.scrollHeight}px`; // border-box, no border: exact
     }
 
-    function focusAndSelect(node: HTMLTextAreaElement) {
+    // The textarea is mounted whenever descriptionStatus becomes 'editing',
+    // from a click here or from the add-attribute menu, so focus on mount.
+    function focusAtEnd(node: HTMLTextAreaElement) {
         node.focus();
-        node.select();
+        const end = node.value.length;
+        node.setSelectionRange(end, end);
+        adjustHeightForTextArea();
     }
 
     $: if (interactive && taskSyncManager.getTaskCardStatus('descriptionStatus') !== 'editing') {
@@ -168,6 +168,8 @@
                 on:keydown={interactive ? finishEditing : null}
                 on:blur={interactive ? commitEdit : null}
                 bind:this={inputElement}
+                use:focusAtEnd
+                on:input={adjustHeightForTextArea}
                 wrap="soft"
                 placeholder="Type in Description. Shift+Enter or click away to save. Esc to cancel."
                 title="Shift+Enter to save · Esc to cancel"
@@ -250,11 +252,12 @@
         color: var(--text-faint);
         border-radius: var(--radius-s);
         cursor: pointer; /* Pointer cursor on hover */
-        /* the title text has no left inset (styles.css), so the list starts at
-           the column edge; the hover fill keeps 0.22em via an equal negative
-           margin */
-        margin: 0 0 0 -0.22em;
-        padding: 0.1em 0 0.1em 0.22em;
+        /* text stays on the title's column; the hover fill and the edit
+           field grow outward by the inset (negative margin = padding), so
+           edited text keeps the same 6px/3px safety margin from the ring.
+           Net vertical space stays the 0.1em it always had. */
+        margin: calc(0.1em - 3px) 0 calc(0.1em - 3px) -6px;
+        padding: 3px 6px;
         word-wrap: break-word; /* To break words if too long */
         white-space: normal; /* To auto change lines */
     }
@@ -267,18 +270,36 @@
     }
 
     .task-card-description:hover {
-    background-color: var(--background-primary-alt);
+        background-color: var(--tc-hover);
     }
 
 
+    /* editing keeps the displayed box: same margin, padding, font and line
+       height as the description above (inherited from .task-card-description),
+       so the text does not move. Field fill and accent ring as every editor. */
     textarea.task-card-description {
-        background-color: var(--background-primary-alt);
-        width: 100%;
-        height: 100%;
-        border-radius: 5px;
-        padding: 0.22em;
+        display: block;
+        box-sizing: border-box;
+        width: calc(100% + 6px);
+        min-height: calc(var(--line-height-tight) * 2em + 6px);
+        border: 0;
+        border-radius: var(--radius-s);
+        background-color: var(--tc-field-bg);
+        box-shadow: var(--tc-field-ring);
+        color: var(--text-normal);
+        font-family: inherit;
         word-wrap: break-word; /* To break words if too long */
-        resize: vertical;
+        resize: none;
+        overflow-y: hidden;
+        cursor: text;
+    }
+
+    textarea.task-card-description:hover,
+    textarea.task-card-description:focus {
+        background-color: var(--tc-field-bg);
+        box-shadow: var(--tc-field-ring);
+        border: 0;
+        outline: none;
     }
 
 </style>

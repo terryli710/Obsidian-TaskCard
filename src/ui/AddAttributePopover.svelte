@@ -77,7 +77,7 @@
       !currentTask.hasDuration() ? 'duration' : null,
       currentTask.priority === 4 ? 'priority' : null,
       !currentTask.hasProject() ? 'project' : null,
-      !currentTask.hasAnyLabels() ? 'label' : null,
+      'label', // always offered: a task can carry several labels
       !currentTask.hasDescription() ? 'description' : null
     ].filter(Boolean) as AddableAttribute[];
   }
@@ -170,6 +170,7 @@
         <div class="task-card-add-attribute-item">
           <button
             class="task-card-add-attribute-row"
+            aria-expanded={attribute === 'priority' ? expandedSubmenu === 'priority' : undefined}
             on:click={() => handleAttributeSelection(attribute)}
             type="button"
           >

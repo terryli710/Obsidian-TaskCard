@@ -97,7 +97,7 @@ describe('Duration (interactive edit flow)', () => {
     expect(input.value).toBe('01:15');
   });
 
-  test('Enter chooses the parsed duration and a second Enter commits it', async () => {
+  test('one Enter chooses the parsed duration and commits it', async () => {
     const syncManager = makeSyncManager({ hours: 1, minutes: 15 });
     const { container } = render(Duration, {
       props: {
@@ -114,9 +114,6 @@ describe('Duration (interactive edit flow)', () => {
       'input.task-card-duration'
     ) as HTMLInputElement;
     await fireEvent.input(input, { target: { value: '02:00' } });
-    await fireEvent.keyDown(input, { key: 'Enter' });
-    expect(input.value).toBe('2h');
-    expect(syncManager.updateObsidianTaskAttribute).not.toHaveBeenCalled();
     await fireEvent.keyDown(input, { key: 'Enter' });
 
     expect(syncManager.updateObsidianTaskAttribute).toHaveBeenCalledWith(

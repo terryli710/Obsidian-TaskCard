@@ -1,13 +1,13 @@
 
 
-
 <script lang="ts">
   import { TaskDisplayParams } from "../renderer/postProcessor";
   import { Project } from "../taskModule/project";
   import { ObsidianTaskSyncManager } from "../taskModule/taskSyncManager";
   import { logger } from "../utils/log";
   import { SettingStore } from "../settings";
-  import { tick, afterUpdate } from "svelte";
+  import { afterUpdate } from "svelte";
+  import Check from 'lucide-svelte/dist/svelte/icons/check.svelte';
 
   export let taskSyncManager: ObsidianTaskSyncManager;
   export let params: TaskDisplayParams;
@@ -17,6 +17,9 @@
   let project: Project | null = taskSyncManager.obsidianTask.hasProject() ? taskSyncManager.obsidianTask.project : null;
   // auto-subscription: disposed by Svelte when the component is destroyed
   $: availableProjects = $SettingStore.userMetadata.projects;
+  $: pickerProjects = project
+    ? [project, ...availableProjects.filter((p) => !isSameProject(project, p))]
+    : availableProjects;
 
   let projectPopup: HTMLDivElement;
   let projectWrapper: HTMLDivElement;
@@ -26,7 +29,6 @@
       closeProjectPopup();
     } else {
       taskSyncManager.taskCardStatus.projectStatus = 'selecting';
-      await adjustWrapperHeight();
     }
   }
 
@@ -76,23 +78,6 @@
     return sameID && sameName;
   }
 
-  async function adjustWrapperHeight() {
-    await tick();
-    if (projectPopup && projectWrapper) {
-      const firstOption = projectPopup.firstChild as HTMLDivElement;
-      if (firstOption) {
-        const height = firstOption.offsetHeight;
-        const style = projectPopup.ownerDocument.defaultView?.getComputedStyle(projectPopup);
-        const padding = parseFloat(style?.paddingTop || '0');
-        const margin = parseFloat(style?.marginBottom || '0');
-        const totalHeight = height + padding + margin;
-        projectWrapper.style.height = `${totalHeight}px`;
-      }
-    }
-  }
-
-  adjustWrapperHeight();
-
   function isSelectEvent(evt: MouseEvent | KeyboardEvent) {
     // return if it's mouse single click or keyboard "Enter" key press
     if (evt.type === 'click') {
@@ -130,43 +115,25 @@
 {:else}
   <div class="project-wrapper" bind:this={projectWrapper}>
     {#if taskSyncManager.getTaskCardStatus('projectStatus') === 'selecting' && availableProjects.length > 0}
-      <div class="project-popup" bind:this={projectPopup} use:dismissOnOutsideInteraction>
-        {#if project}
-            <div
+      <!-- one list in the shared floating-surface style: the current project
+           first and checked, then the rest in settings order -->
+      <div class="project-popup" role="listbox" aria-label="Projects" bind:this={projectPopup} use:dismissOnOutsideInteraction>
+        {#each pickerProjects as option (option.id ?? option.name)}
+          <div
             class="project-option"
-            on:click={() => selectProject(project)}
-            on:keydown={(e) => e.key === 'Enter' && selectProject(project)}
+            class:current={isSameProject(project, option)}
+            on:click={() => selectProject(option)}
+            on:keydown={(e) => e.key === 'Enter' && selectProject(option)}
             tabindex="0"
-            role="button"
-            >
-              <div class="task-card-project">
-                <div class="project-name">
-                  {project.name}
-                </div>
-                <span class="project-color" style="background-color: {project.color};"></span>
-              </div>
-            </div>
-        {/if}
-        {#each availableProjects as availableProject, i}
-          {#if (i !== 0 || project) && !isSameProject(project, availableProject)}
-              <div class="divider"></div>
-          {/if}
-          {#if !isSameProject(project, availableProject)}
-              <div
-                  class="project-option"
-                  on:click={() => selectProject(availableProject)}
-                  on:keydown={(e) => e.key === 'Enter' && selectProject(availableProject)}
-                  tabindex="0"
-                  role="button"
-              >
-                  <div class="task-card-project">
-                  <a href="#{availableProject.name}" class="tag" target="_blank" rel="noopener">
-                      {availableProject.name}
-                  </a>
-                  <span class="project-color" style="background-color: {availableProject.color};"></span>
-                  </div>
-              </div>
+            role="option"
+            aria-selected={isSameProject(project, option)}
+          >
+            <span class="project-option-dot" style="background-color: {option.color};"></span>
+            <span class="project-option-name">{option.name}</span>
+            {#if isSameProject(project, option)}
+              <Check size={14} class="project-option-check" />
             {/if}
+          </div>
         {/each}
       </div>
     {:else}
@@ -197,13 +164,8 @@
   </div>
 {/if}
 
-
 <style>
 
-  :root {
-    --project-popup-padding-y: 4px;
-    --project-popup-padding-x: 6px;
-  }
     
   .project-wrapper {
     position: relative;
@@ -219,38 +181,40 @@
     font-size: var(--font-ui-small);
   }
 
+  /* surface and rows come from the shared floating-surface rules in
+     styles.css; it opens below the header row, right-aligned with it */
+  .project-wrapper {
+    align-self: stretch;
+  }
+
   .project-popup {
-      position: absolute;
-      top: calc(-1 * (var(--project-popup-padding-y) + var(--border-width)));
-      right: calc(-1 * (var(--project-popup-padding-x) + var(--border-width)));
-      margin: 2px 0;
-      padding: var(--project-popup-padding-y) var(--project-popup-padding-x);
-      background-color: var(--interactive-normal);
-      border: var(--border-width) solid var(--background-modifier-border);
-      border-radius: var(--radius-m);
-      z-index: 1;
-    }
+    position: absolute;
+    top: calc(100% + var(--tc-float-offset));
+    right: 0;
+    min-width: 180px;
+    z-index: 30;
+  }
 
-    .project-option {
-      display: flex;
-      justify-content: flex-end;
-      cursor: pointer;
-      border-radius: var(--radius-s);
-    }
+  .project-option-dot {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    /* centred in the row's icon column */
+    margin: 0 calc((var(--tc-row-icon) - 8px) / 2);
+    border-radius: 50%;
+  }
 
-    .project-option:hover {
-      background-color: var(--background-modifier-hover);
-    }
+  .project-option-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 
-    .project-option:active {
-      background-color: var(--background-modifier-active-hover);
-    }
-
-    .divider {
-      height: 1px;
-      margin: 3px 0;
-      background-color: transparent;
-    }
+  .project-option :global(.project-option-check) {
+    flex: none;
+    margin-left: auto;
+    color: var(--text-accent);
+  }
 
   .project-color {
     /* a solid dot (issue #11): fixed size so a tight flex row can't squash

@@ -129,7 +129,7 @@
        root's --font-text variables */
 
     .task-card-content.mode-multi-line.interactive:hover {
-        background-color: var(--background-primary-alt); /* Background hover color */
+        background-color: var(--tc-hover); /* the one hover fill used across the card */
     }
 
     .task-card-content.mode-multi-line.interactive:active {
@@ -146,10 +146,10 @@
         outline: none;
         white-space: pre-wrap; /* keep typed/trailing spaces visible while editing */
         min-height: calc(var(--line-height-normal) * 1em); /* an emptied editor keeps its line box */
-        background-color: var(--background-primary-alt); /* the hover tint it was clicked from */
-        box-shadow:
-            inset 0 0 0 var(--input-border-width) var(--background-modifier-border-focus),
-            0 0 5px var(--background-modifier-border-focus);
+        /* a field like every other editor on the card: form-field fill and
+           the 1px accent ring (box-shadow, so the box does not change) */
+        background-color: var(--tc-field-bg);
+        box-shadow: var(--tc-field-ring);
     }
 
 </style>

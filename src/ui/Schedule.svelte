@@ -149,9 +149,9 @@
   }
 
   function chooseScheduleSuggestion(suggestion: AttributeValueSuggestion) {
+    // picking a suggestion (Enter, Tab or click) commits it: one Enter saves
     scheduleString = suggestion.value;
-    suggestionsOpen = false;
-    tick().then(() => adjustWidthForInput(inputElement));
+    commitScheduleEdit();
   }
 
   // While editing, a click on the chip around the input must not steal focus
@@ -328,7 +328,7 @@
     padding: 0 10px;
     font-size: var(--font-ui-smaller);
     line-height: 1;
-    background-color: color-mix(in srgb, var(--text-accent) 10%, transparent);
+    background-color: var(--tc-chip-accent);
     color: var(--text-accent);
   }
 
@@ -338,17 +338,17 @@
   }
 
   .task-card-schedule-container.passSchedule {
-    background-color: color-mix(in srgb, var(--text-warning) 12%, transparent);
+    background-color: var(--tc-chip-warning);
     color: var(--text-warning);
   }
 
   .task-card-schedule-container.day-only:not(.passSchedule):not(.passed) {
-    background-color: var(--background-modifier-hover);
+    background-color: var(--tc-chip-neutral);
     color: var(--text-muted);
   }
 
   .task-card-schedule-container.passed {
-    background-color: var(--background-modifier-hover);
+    background-color: var(--tc-chip-neutral);
     color: var(--text-faint);
   }
 
@@ -377,16 +377,21 @@
   }
 
   .task-card-schedule-container.mode-multi-line:hover {
-    background-color: color-mix(in srgb, var(--text-accent) 16%, transparent);
+    background-color: var(--tc-chip-accent-hover);
     cursor: pointer;
   }
 
   .task-card-schedule-container.mode-multi-line.passSchedule:hover {
-    background-color: color-mix(in srgb, var(--text-warning) 18%, transparent);
+    background-color: var(--tc-chip-warning-hover);
   }
 
   .task-card-schedule-container.mode-multi-line.passed:hover {
-    background-color: var(--background-modifier-active-hover);
+    background-color: var(--tc-chip-neutral-hover);
+  }
+
+  /* a neutral (day-only) chip hovers neutral, not accent */
+  .task-card-schedule-container.mode-multi-line.day-only:not(.passSchedule):not(.passed):not(.ongoing):hover {
+    background-color: var(--tc-chip-neutral-hover);
   }
 
   .task-card-schedule-container.mode-multi-line.ongoing:hover {

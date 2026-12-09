@@ -163,8 +163,9 @@
   }
 
   function chooseDurationSuggestion(suggestion: AttributeValueSuggestion) {
+    // picking a suggestion (Enter, Tab or click) commits it: one Enter saves
     durationInputString = suggestion.value;
-    suggestionsOpen = false;
+    commitDurationEdit(true);
   }
 
   // While editing, a click on the chip around the input must not steal focus
@@ -298,7 +299,7 @@ function parseDurationInput(input: string): { hours: number, minutes: number } |
     padding: 0 10px;
     font-size: var(--font-ui-smaller);
     line-height: 1;
-    background-color: var(--background-modifier-hover);
+    background-color: var(--tc-chip-neutral);
     color: var(--text-muted);
   }
 
@@ -320,7 +321,7 @@ function parseDurationInput(input: string): { hours: number, minutes: number } |
   }
 
   .task-card-duration-container.mode-multi-line:hover {
-    background-color: var(--background-modifier-active-hover);
+    background-color: var(--tc-chip-neutral-hover);
     cursor: pointer;
   }
 

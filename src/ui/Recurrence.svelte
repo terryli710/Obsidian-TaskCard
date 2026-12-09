@@ -127,8 +127,9 @@
   }
 
   function chooseRecurrenceSuggestion(suggestion: AttributeValueSuggestion) {
+    // picking a suggestion (Enter, Tab or click) commits it: one Enter saves
     recurrenceString = suggestion.value;
-    suggestionsOpen = false;
+    commitRecurrenceEdit();
   }
 
   // While editing, a click on the chip around the input must not steal focus
@@ -231,7 +232,7 @@
     padding: 0 10px;
     font-size: var(--font-ui-smaller);
     line-height: 1;
-    background-color: var(--background-modifier-hover);
+    background-color: var(--tc-chip-neutral);
     color: var(--text-muted);
   }
 
@@ -241,7 +242,7 @@
   }
 
   .task-card-recurrence-container.mode-multi-line:hover {
-    background-color: var(--background-modifier-active-hover);
+    background-color: var(--tc-chip-neutral-hover);
     cursor: pointer;
   }
 

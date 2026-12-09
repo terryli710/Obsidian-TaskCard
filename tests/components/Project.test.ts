@@ -147,12 +147,14 @@ describe('Project', () => {
 
     const popup = container.querySelector('.project-popup')!;
     expect(popup).not.toBeNull();
-    // current project rendered as plain name, others as tag links
-    expect(popup.textContent).toContain('Work');
-    const optionLinks = Array.from(popup.querySelectorAll('a.tag')).map((a) =>
+    // one list: the current project first and checked, then the others
+    const names = Array.from(popup.querySelectorAll('.project-option-name')).map((a) =>
       a.textContent!.trim()
     );
-    expect(optionLinks).toEqual(['Home']);
+    expect(names).toEqual(['Work', 'Home']);
+    const current = popup.querySelector('.project-option.current')!;
+    expect(current.getAttribute('aria-selected')).toBe('true');
+    expect(current.querySelector("[data-mock-icon=check]")).not.toBeNull();
   });
 
   test('selecting a project commits it and closes the popup', async () => {

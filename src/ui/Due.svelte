@@ -8,6 +8,7 @@
   import { TaskDisplayParams } from "../renderer/postProcessor";
   import { Notice } from "obsidian";
   import AlertTriangle from "../components/icons/AlertTriangle.svelte";
+  import CalendarClock from "../components/icons/CalendarClock.svelte";
   import { getTemporalPresentation, getTemporalStatus } from "../utils/temporalDisplay";
   import AttributeValueSuggestions from "./AttributeValueSuggestions.svelte";
   import type { AttributeValueSuggestion } from "../autoSuggestions/valueSuggestions";
@@ -148,9 +149,9 @@
   }
 
   function chooseDueSuggestion(suggestion: AttributeValueSuggestion) {
+    // picking a suggestion (Enter, Tab or click) commits it: one Enter saves
     dueString = suggestion.value;
-    suggestionsOpen = false;
-    tick().then(() => adjustWidthForInput(inputElement));
+    commitDueEdit();
   }
 
   // While editing, a click on the chip around the input must not steal focus
@@ -258,7 +259,11 @@
   >
     <div class="task-card-due-left-part">
       <span class="task-card-due-prefix {taskDueStatus ? taskDueStatus : ''}">
-        <AlertTriangle width={"12"} height={"12"} ariaLabel="Due"/>
+        {#if taskDueStatus === 'passDue'}
+          <AlertTriangle width={"12"} height={"12"} ariaLabel="Overdue"/>
+        {:else}
+          <CalendarClock width={"12"} height={"12"} ariaLabel="Due"/>
+        {/if}
       </span>
     </div>
     {#if interactive && taskSyncManager.getTaskCardStatus('dueStatus') === 'editing'}
@@ -326,7 +331,7 @@
     padding: 0 10px;
     font-size: var(--font-ui-smaller);
     line-height: 1;
-    background-color: color-mix(in srgb, var(--text-accent) 10%, transparent);
+    background-color: var(--tc-chip-accent);
     color: var(--text-accent);
   }
 
@@ -336,17 +341,17 @@
   }
 
   .task-card-due-container.passDue {
-    background-color: color-mix(in srgb, var(--text-warning) 12%, transparent);
+    background-color: var(--tc-chip-warning);
     color: var(--text-warning);
   }
 
   .task-card-due-container.day-only:not(.passDue):not(.passed) {
-    background-color: var(--background-modifier-hover);
+    background-color: var(--tc-chip-neutral);
     color: var(--text-muted);
   }
 
   .task-card-due-container.passed {
-    background-color: var(--background-modifier-hover);
+    background-color: var(--tc-chip-neutral);
     color: var(--text-faint);
   }
 
@@ -373,16 +378,21 @@
   }
 
   .task-card-due-container.mode-multi-line:hover {
-    background-color: color-mix(in srgb, var(--text-accent) 16%, transparent);
+    background-color: var(--tc-chip-accent-hover);
     cursor: pointer;
   }
 
   .task-card-due-container.mode-multi-line.passDue:hover {
-    background-color: color-mix(in srgb, var(--text-warning) 18%, transparent);
+    background-color: var(--tc-chip-warning-hover);
   }
 
   .task-card-due-container.mode-multi-line.passed:hover {
-    background-color: var(--background-modifier-active-hover);
+    background-color: var(--tc-chip-neutral-hover);
+  }
+
+  /* a neutral (day-only) chip hovers neutral, not accent */
+  .task-card-due-container.mode-multi-line.day-only:not(.passDue):not(.passed):not(.ongoing):hover {
+    background-color: var(--tc-chip-neutral-hover);
   }
 
   .task-card-due-container.mode-multi-line.ongoing:hover {

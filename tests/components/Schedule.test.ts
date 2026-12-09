@@ -88,3 +88,67 @@ describe('Schedule hybrid display', () => {
     expect(syncManager.taskCardStatus.scheduleStatus).toBe('done');
   });
 });
+
+describe('Schedule suggestion commit', () => {
+  function renderEditing() {
+    const syncManager = {
+      obsidianTask: {
+        schedule: { isRecurring: false, date: '2026-07-12', time: null, string: '2026-07-12' },
+        duration: null,
+        completed: false,
+        hasSchedule: () => true
+      },
+      taskCardStatus: { scheduleStatus: 'done' },
+      getTaskCardStatus(key: string) {
+        return (this.taskCardStatus as any)[key];
+      },
+      updateObsidianTaskAttribute: jest.fn()
+    };
+    const result = render(Schedule, {
+      props: {
+        interactive: true,
+        taskSyncManager: syncManager,
+        plugin: {
+          taskParser: {
+            parseSchedule: (input: string) => {
+              const m = input.match(/(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2}))?/);
+              return m ? { isRecurring: false, date: m[1], time: m[2] ?? null, string: input } : null;
+            }
+          }
+        },
+        params: { mode: 'multi-line' },
+        displaySchedule: true
+      }
+    });
+    return { syncManager, ...result };
+  }
+
+  test('one Enter on a highlighted suggestion applies it and closes the editor', async () => {
+    const { container, syncManager } = renderEditing();
+    await fireEvent.click(container.querySelector('.task-card-schedule-container')!);
+    const input = container.querySelector('input.task-card-schedule') as HTMLInputElement;
+    await fireEvent.input(input, { target: { value: 'tomorrow' } });
+
+    await fireEvent.keyDown(input, { key: 'Enter' });
+    expect(syncManager.updateObsidianTaskAttribute).toHaveBeenCalledTimes(1);
+    expect(syncManager.updateObsidianTaskAttribute).toHaveBeenCalledWith(
+      'schedule',
+      expect.objectContaining({ date: '2026-07-11' })
+    );
+    expect(container.querySelector('input.task-card-schedule')).toBeNull();
+  });
+
+  test('clicking a suggestion commits it and closes the editor', async () => {
+    const { container, syncManager } = renderEditing();
+    await fireEvent.click(container.querySelector('.task-card-schedule-container')!);
+    const input = container.querySelector('input.task-card-schedule') as HTMLInputElement;
+    await fireEvent.input(input, { target: { value: 'tomorrow' } });
+
+    await fireEvent.mouseDown(container.querySelector('button.task-card-value-suggestion')!);
+    expect(syncManager.updateObsidianTaskAttribute).toHaveBeenCalledWith(
+      'schedule',
+      expect.objectContaining({ date: '2026-07-11' })
+    );
+    expect(container.querySelector('input.task-card-schedule')).toBeNull();
+  });
+});

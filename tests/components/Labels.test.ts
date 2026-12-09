@@ -112,10 +112,8 @@ describe('Labels', () => {
       menu.querySelectorAll('button.task-card-value-suggestion')
     ).find((button) => button.textContent?.includes('#writing'))!;
     await fireEvent.mouseDown(writing);
-    const input = container.querySelector('input.task-card-label-input') as HTMLInputElement;
-    expect(input.value).toBe('writing');
-    await fireEvent.keyDown(input, { key: 'Enter' });
-
+    // clicking a suggestion commits it without a further Enter
+    expect(container.querySelector('input.task-card-label-input')).toBeNull();
     expect(syncManager.updateObsidianTaskAttribute).toHaveBeenCalledWith(
       'labels',
       ['#dev', '#writing']
@@ -246,5 +244,56 @@ describe('Labels', () => {
       'labels',
       ['#dev', '#renamed']
     );
+  });
+
+  describe('addLabelSignal (opened from the + menu)', () => {
+    async function openViaSignal(syncManager: SyncManagerStub) {
+      const view = render(Labels, {
+        props: { taskSyncManager: syncManager, showAddButton: false, addLabelSignal: 0 }
+      });
+      await view.component.$set({ addLabelSignal: 1 });
+      await tick();
+      return view;
+    }
+
+    test('opens an empty input beside existing labels; Enter appends and keeps them', async () => {
+      const syncManager = makeSyncManager(['#dev']);
+      const { container } = await openViaSignal(syncManager);
+      const input = container.querySelector('input.task-card-label-input') as HTMLInputElement;
+      expect(input).not.toBeNull();
+      expect(input.value).toBe('');
+      expect(labelAnchors(container).map((a) => a.textContent!.trim())).toEqual(['#dev']);
+
+      await fireEvent.input(input, { target: { value: 'second' } });
+      await fireEvent.keyDown(input, { key: 'Enter' });
+      expect(syncManager.updateObsidianTaskAttribute).toHaveBeenCalledWith('labels', [
+        '#dev',
+        '#second'
+      ]);
+    });
+
+    test('Escape and empty blur add nothing', async () => {
+      const syncManager = makeSyncManager(['#dev']);
+      const { container } = await openViaSignal(syncManager);
+      let input = container.querySelector('input.task-card-label-input') as HTMLInputElement;
+      await fireEvent.keyDown(input, { key: 'Escape' });
+      expect(container.querySelector('input.task-card-label-input')).toBeNull();
+
+      await new Promise<void>((r) => r());
+      const view = await openViaSignal(syncManager);
+      input = view.container.querySelector('input.task-card-label-input') as HTMLInputElement;
+      await fireEvent.blur(input);
+      expect(syncManager.updateObsidianTaskAttribute).not.toHaveBeenCalled();
+    });
+
+    test('typing an existing label leaves one copy', async () => {
+      const syncManager = makeSyncManager(['#dev']);
+      const { container } = await openViaSignal(syncManager);
+      const input = container.querySelector('input.task-card-label-input') as HTMLInputElement;
+      await fireEvent.input(input, { target: { value: 'dev' } });
+      await fireEvent.keyDown(input, { key: 'Enter' });
+      const calls = syncManager.updateObsidianTaskAttribute.mock.calls;
+      for (const c of calls) expect(c[1]).toEqual(['#dev']);
+    });
   });
 });

@@ -43,7 +43,7 @@ function renderRecurrence(value: string | null = 'every month') {
 }
 
 describe('Recurrence contextual suggestions', () => {
-  it('filters, chooses, then commits using the two-step Enter contract', async () => {
+  it('filters, then one Enter chooses the suggestion and commits', async () => {
     const { container, syncManager } = renderRecurrence();
     await fireEvent.click(container.querySelector('.task-card-recurrence-container')!);
     const input = container.querySelector('input.task-card-recurrence') as HTMLInputElement;
@@ -51,13 +51,10 @@ describe('Recurrence contextual suggestions', () => {
 
     await fireEvent.input(input, { target: { value: 'every w' } });
     await fireEvent.keyDown(input, { key: 'Enter' });
-    expect(input.value).toBe('every week');
-    expect(syncManager.updateObsidianTaskAttribute).not.toHaveBeenCalled();
-
-    await fireEvent.keyDown(input, { key: 'Enter' });
     expect(syncManager.updateObsidianTaskAttribute).toHaveBeenCalledWith(
       'recurrence',
       'every week'
     );
+    expect(container.querySelector('input.task-card-recurrence')).toBeNull();
   });
 });

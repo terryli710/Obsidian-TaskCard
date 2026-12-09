@@ -242,4 +242,37 @@ describe('Description (interactive)', () => {
     expect(container.querySelector('textarea.task-card-description')).toBeNull();
     expect(container.textContent).toContain('step one');
   });
+
+  test('opening the editor from outside (add-attribute menu) focuses it with the caret at the end', async () => {
+    const syncManager = makeSyncManager('');
+    syncManager.taskCardStatus.descriptionStatus = 'editing';
+    const { container } = render(Description, {
+      props: { taskSyncManager: syncManager, displayDescription: false }
+    });
+    await Promise.resolve();
+    const textarea = container.querySelector('textarea.task-card-description') as HTMLTextAreaElement;
+    expect(document.activeElement).toBe(textarea);
+  });
+
+  test('clicking an existing description focuses the editor with the caret at the end', async () => {
+    const { container } = await renderDescription('- [ ] step one');
+    await fireEvent.click(container.querySelector('div.task-card-description')!);
+    const textarea = container.querySelector('textarea.task-card-description') as HTMLTextAreaElement;
+    expect(document.activeElement).toBe(textarea);
+    expect(textarea.selectionStart).toBe(textarea.value.length);
+    expect(textarea.selectionEnd).toBe(textarea.value.length);
+  });
+
+  test('the editor height follows its content while typing', async () => {
+    const { container } = await renderDescription('- [ ] step one');
+    await fireEvent.click(container.querySelector('div.task-card-description')!);
+    const textarea = container.querySelector('textarea.task-card-description') as HTMLTextAreaElement;
+    let contentHeight = 60;
+    Object.defineProperty(textarea, 'scrollHeight', { configurable: true, get: () => contentHeight });
+    await fireEvent.input(textarea, { target: { value: '- [ ] a\n- [ ] b\n- [ ] c\n- [ ] d' } });
+    expect(textarea.style.height).toBe('60px');
+    contentHeight = 30;
+    await fireEvent.input(textarea, { target: { value: '- [ ] a' } });
+    expect(textarea.style.height).toBe('30px');
+  });
 });

@@ -5,6 +5,137 @@
   --taskcard-add-attribute-plus-offset-y: 0px;
 }
 
+/* ---- TaskCard UI rules (ui-consistency, 2026-12-08) ----
+   One set of tokens for every surface a card opens, so the + menu, the value
+   suggestions, the project picker and every inline editor look like one
+   family in light and dark themes and in community themes.
+
+   Layers: page < card < floating surface. In light themes they share a
+   white fill and separate by border + shadow; in dark themes each layer is
+   one step lighter than the one below (the card already sits on
+   --background-secondary), so a menu never reads as a hole in the card.
+
+   Spacing: a 4px grid. A floating surface has 4px inner padding; its rows
+   are 28px tall with 8px side padding, so content sits 12px in from every
+   floating edge. Inner radii are concentric: row radius = surface radius -
+   surface padding. Floating surfaces open 4px from their trigger.
+
+   Fields: anything being edited (title, description, a chip, a label) keeps
+   the exact box it has when shown, takes Obsidian's form-field fill, and
+   shows a 1px accent ring. Accent means "where your keystrokes go" or "what
+   Enter will apply"; selection and hover are always the neutral hover fill.
+
+   Chips: fill is the chip's own ink at 10%, hover 16%. */
+body {
+  --tc-float-bg: var(--background-primary);
+  --tc-float-border: var(--background-modifier-border-hover);
+  --tc-float-shadow: var(--shadow-s);
+  --tc-float-radius: var(--radius-m);
+  --tc-float-pad: 4px;
+  --tc-float-offset: 4px;
+  --tc-row-height: 28px;
+  --tc-row-pad-x: 8px;
+  --tc-row-gap: 8px;
+  --tc-row-radius: max(2px, calc(var(--tc-float-radius) - var(--tc-float-pad)));
+  --tc-row-icon: var(--icon-xs);
+  --tc-hover: var(--background-modifier-hover);
+  --tc-active: var(--background-modifier-active-hover);
+  --tc-field-bg: var(--background-modifier-form-field);
+  --tc-field-ring: inset 0 0 0 1px var(--interactive-accent);
+  --tc-chip-accent: color-mix(in srgb, var(--text-accent) 10%, transparent);
+  --tc-chip-accent-hover: color-mix(in srgb, var(--text-accent) 16%, transparent);
+  --tc-chip-warning: color-mix(in srgb, var(--text-warning) 10%, transparent);
+  --tc-chip-warning-hover: color-mix(in srgb, var(--text-warning) 16%, transparent);
+  --tc-chip-neutral: color-mix(in srgb, var(--text-muted) 10%, transparent);
+  --tc-chip-neutral-hover: color-mix(in srgb, var(--text-muted) 16%, transparent);
+}
+
+body.theme-dark {
+  --tc-float-bg: var(--background-secondary-alt);
+}
+
+/* the shared floating surface: + menu, value suggestions, project picker */
+.task-card-add-attribute-popover,
+.task-card-value-suggestions,
+.obsidian-taskcard .project-popup {
+  box-sizing: border-box;
+  padding: var(--tc-float-pad);
+  border: 1px solid var(--tc-float-border);
+  border-radius: var(--tc-float-radius);
+  background-color: var(--tc-float-bg);
+  box-shadow: var(--tc-float-shadow);
+  color: var(--text-normal);
+}
+
+/* the shared row inside it */
+/* qualified by the surface so it outranks Obsidian's button rules
+   (button:not(.clickable-icon) sets a 30px height and centred content) */
+.task-card-add-attribute-popover .task-card-add-attribute-row,
+.task-card-add-attribute-popover .task-card-add-attribute-submenu-row,
+.task-card-value-suggestions .task-card-value-suggestion,
+.obsidian-taskcard .project-popup .project-option {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--tc-row-gap);
+  width: 100%;
+  height: auto;
+  min-height: var(--tc-row-height);
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0 var(--tc-row-pad-x);
+  border: 0;
+  border-radius: var(--tc-row-radius);
+  background: transparent;
+  box-shadow: none !important;
+  color: var(--text-normal);
+  font-size: var(--font-ui-small);
+  font-weight: var(--font-normal, 400);
+  line-height: 1.2;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.task-card-add-attribute-popover .task-card-add-attribute-row:hover,
+.task-card-add-attribute-popover .task-card-add-attribute-submenu-row:hover,
+.task-card-value-suggestions .task-card-value-suggestion:hover,
+.task-card-value-suggestions .task-card-value-suggestion.selected,
+.obsidian-taskcard .project-popup .project-option:hover,
+.obsidian-taskcard .project-popup .project-option:focus-visible {
+  background-color: var(--tc-hover);
+  outline: none;
+}
+
+.task-card-add-attribute-popover .task-card-add-attribute-row:active,
+.task-card-add-attribute-popover .task-card-add-attribute-submenu-row:active,
+.task-card-value-suggestions .task-card-value-suggestion:active,
+.obsidian-taskcard .project-popup .project-option:active {
+  background-color: var(--tc-active);
+}
+
+/* a chip being edited becomes a field: same 21px pill, form-field fill,
+   accent ring, normal ink. !important because each chip's state classes
+   (day-only, passDue, hover...) carry scoped, higher-specificity fills. */
+.obsidian-taskcard .task-card-due-container:has(input),
+.obsidian-taskcard .task-card-schedule-container:has(input),
+.obsidian-taskcard .task-card-duration-container:has(input),
+.obsidian-taskcard .task-card-recurrence-container:has(input),
+.obsidian-taskcard .task-card-label-input-container {
+  background-color: var(--tc-field-bg) !important;
+  box-shadow: var(--tc-field-ring);
+  color: var(--text-normal) !important;
+}
+
+.obsidian-taskcard .task-card-due-container:has(input) svg,
+.obsidian-taskcard .task-card-schedule-container:has(input) svg,
+.obsidian-taskcard .task-card-duration-container:has(input) svg,
+.obsidian-taskcard .task-card-recurrence-container:has(input) svg {
+  color: var(--text-muted);
+}
+
+/* ---- end TaskCard UI rules ---- */
+
 .markdown-source-view.is-live-preview .cm-line .taskcard-lp-field {
   display: inline-flex;
   align-items: center;
@@ -264,6 +395,15 @@ li.obsidian-taskcard:has(.task-card-value-suggestions) {
 
 .obsidian-taskcard-live .task-card-content {
   padding-left: 0;
+}
+
+/* the title keeps its column; its hover fill and edit field grow outward by
+   the same 6px inset as the description, so edited text never touches the
+   ring */
+.obsidian-taskcard-live .task-card-content.mode-multi-line {
+  margin-left: -6px;
+  padding-left: 6px;
+  padding-right: 6px;
 }
 
 /* ---- jump-to-task flash: accent wash with a lingering left rail ----
@@ -753,18 +893,24 @@ body .task-card-title-tooltip {
   flex-shrink: 0;
 }
 
-.task-card-plus-button {
+/* the + is an action, not a label: a ghost 21px icon button, the same as
+   the expand toggle beside it (no tag fill) */
+.task-card-attribute-bottom-bar button.task-card-plus-button,
+button.task-card-plus-button {
   width: 21px;
   height: 21px;
   min-width: 21px;
   min-height: 21px;
   border-radius: 999px;
-  color: var(--tag-color);
-  background-color: var(--tag-background);
+  color: var(--text-muted);
+  background-color: transparent !important;
 }
 
-.task-card-plus-button:hover {
-  background-color: var(--tag-background-hover);
+.task-card-attribute-bottom-bar button.task-card-plus-button:hover,
+button.task-card-plus-button:hover,
+button.task-card-plus-button[aria-expanded='true'] {
+  background-color: var(--tc-hover) !important;
+  color: var(--text-normal);
 }
 
 .task-card-add-attribute-button {
@@ -777,15 +923,10 @@ body .task-card-title-tooltip {
 
 .task-card-add-attribute-popover {
   position: absolute;
-  top: calc(100% + 4px);
+  top: calc(100% + var(--tc-float-offset));
   right: 0;
   min-width: 180px;
-  padding: 5px;
   overflow: hidden;
-  background-color: var(--background-primary);
-  border: 1px solid var(--background-modifier-border);
-  border-radius: var(--radius-m);
-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.15);
   z-index: 10;
 }
 
@@ -794,40 +935,29 @@ body .task-card-title-tooltip {
   flex-direction: column;
 }
 
-.task-card-add-attribute-item + .task-card-add-attribute-item {
-  margin-top: 2px;
-}
-
-.task-card-add-attribute-row,
-.task-card-add-attribute-submenu-row {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
-  box-sizing: border-box;
-  border: none;
-  border-radius: 7px;
-  box-shadow: none !important;
-  background: none;
-  color: var(--text-normal);
-  font-size: var(--font-ui-small);
-  text-align: left;
-  cursor: pointer;
-}
-
-.task-card-add-attribute-row:hover,
-.task-card-add-attribute-submenu-row:hover {
-  background-color: var(--background-modifier-hover);
-}
-
-.task-card-add-attribute-submenu {
-  margin: 2px 0 2px 12px;
-  padding-left: 4px;
-}
-
-.task-card-add-attribute-icon {
+.task-card-add-attribute-icon,
+.task-card-add-attribute-row > svg,
+.task-card-add-attribute-submenu-row > svg {
   flex-shrink: 0;
+  width: var(--tc-row-icon);
+  height: var(--tc-row-icon);
+  color: var(--text-muted);
+}
+
+/* the open parent row stays marked while its submenu shows */
+.task-card-add-attribute-popover .task-card-add-attribute-row[aria-expanded='true'] {
+  background-color: var(--tc-hover);
+}
+
+/* submenu rows hang under the parent's label: their icon starts where the
+   parent's text starts (row padding + icon + gap) */
+.task-card-add-attribute-submenu {
+  margin: 0;
+  padding: 0;
+}
+
+.task-card-add-attribute-popover .task-card-add-attribute-submenu-row {
+  padding-left: calc(var(--tc-row-pad-x) + var(--tc-row-icon) + var(--tc-row-gap));
 }
 
 .taskcard-quick-add-modal {

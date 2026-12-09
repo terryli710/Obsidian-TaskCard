@@ -146,10 +146,31 @@ describe('AddAttributePopover', () => {
       'Duration',
       'Priority',
       'Project',
+      'Label',
       'Description'
     ]);
     expect(rows).not.toContain('Due');
-    expect(rows).not.toContain('Label');
+  });
+
+  test('offers Label even when the task already has labels, and calls onAddLabel', async () => {
+    const onAddLabel = jest.fn();
+    const { container } = render(AddAttributePopover, {
+      props: {
+        task: makeTask({ labels: true }),
+        onStartEditing: jest.fn(),
+        onSetPriority: jest.fn(),
+        onOpenProjectPicker: jest.fn(),
+        onAddLabel
+      }
+    });
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Add attribute' }));
+    const row = Array.from(
+      container.querySelectorAll<HTMLButtonElement>('.task-card-add-attribute-row')
+    ).find((r) => r.textContent!.trim() === 'Label');
+    expect(row).toBeDefined();
+    await fireEvent.click(row!);
+    expect(onAddLabel).toHaveBeenCalledTimes(1);
   });
 
   test('priority selection calls the update path with the mapped value', async () => {

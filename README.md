@@ -1,179 +1,105 @@
 # Task Card
 
-**Your tasks, beautifully in view.**
+**See your tasks clearly.**
 
-Turn Markdown checkboxes into interactive cards. Give each project its own color, break big plans into subtasks, and bring everything together in a list or a weekly matrix. Your tasks stay in your Obsidian notes.
+If you manage tasks in Obsidian, Task Card turns your Markdown tasks into cards without compromise. You can expand them, complete them, and gather them into a list or matrix. Meanwhile, your notes stay in plain Markdown.
 
-[Find Task Card in Obsidian](https://community.obsidian.md/plugins/task-card) · [Get started](#start-with-one-task) · [Download the latest release](https://github.com/terryli710/Obsidian-TaskCard/releases/latest)
+![Add #TaskCard to a task and it becomes a card.](assets/readme/hero.gif)
 
-[![Expanded Studio and Fitness task cards alongside a compact Japan Trip task in a complete Obsidian window using Things, with project colors, subtasks, progress, and dates](assets/showcase/project-cards.png)](assets/showcase/project-cards.png "View full size")
+**Install:** In Obsidian, open **Settings → Community plugins → Browse**, search for **Task Card**, click **Install**, and then **Enable**. Query lists and the matrix also require [Dataview](https://github.com/blacksmithgu/obsidian-dataview).
 
-**A card for the whole plan.** See the next step, the deadline, and the details together. Check off subtasks as you go; the progress bar keeps track. Expand a card to work on it, or collapse it to keep your notes light.
+[Open in Obsidian](obsidian://show-plugin?id=task-card) · [Community page](https://community.obsidian.md/plugins/task-card) · [Latest release](https://github.com/terryli710/Obsidian-TaskCard/releases/latest) · [中文](README.zh-CN.md)
 
-## See your projects from every angle
+## Make a task card
 
-### Make room for what matters
-
-The Eisenhower matrix gives your tasks four places: **Do, Plan, Delegate, and Delete**. Priority and due dates determine where each task appears, while project colors keep its context close. A task is important when its priority is high or highest, and urgent when it is overdue, due today, or due within the urgency window (3 days by default, set in Task Card settings). Undated tasks are never urgent. Compact rows keep the board tidy; hover for a full title or expand a task for its details.
-
-[![A weekly Eisenhower matrix in the real Obsidian app, with twelve tasks across four projects arranged into Do, Plan, Delegate, and Delete](assets/showcase/weekly-matrix.png)](assets/showcase/weekly-matrix.png "View full size")
-
-### Bring it all into one calm list
-
-Gather tasks from different notes into a single view. Compact rows keep project dots and expand controls aligned; open individual tasks to see their subtasks and metadata alongside the rest of your list. Filter by project, label, priority, completion, schedule, or file. Complete a task from the results, or jump straight to its original note.
-
-[![An aligned query list combining Studio, Japan Trip, Fitness, and Home tasks, with two tasks expanded to show subtasks and metadata alongside compact rows](assets/showcase/project-list.png)](assets/showcase/project-list.png "View full size")
-
-### Keep writing in your notes
-
-In **Live Preview**, dates, projects, and recurring schedules become compact metadata chips alongside your task text. Write a note, add a subtask, or edit a field in place; switch to Reading view when you want the full card.
-
-[![The actual Obsidian Live Preview editor with Studio, Japan Trip, and Fitness tasks, inline metadata chips, Markdown headings, and subtasks](assets/showcase/edit-mode.png)](assets/showcase/edit-mode.png "View full size")
-
-## Your theme. Your tasks.
-
-Task Card takes its colors and typography from Obsidian, so it feels at home in the workspace you've already made your own.
-
-Here are the same project cards in [Minimal](assets/showcase/themes/minimal.png), [Things](assets/showcase/themes/things.png), [AnuPpuccin](assets/showcase/themes/anuppuccin.png), [Blue Topaz](assets/showcase/themes/blue-topaz.png), [Cupertino](assets/showcase/themes/cupertino.png), and [Obsidianite](assets/showcase/themes/obsidianite.png). Select a theme name to see its full-size window. The gallery mixes light and dark appearances; all six were checked in both modes.
-
-[![The same task cards rendered in six Obsidian themes: Minimal and Things in light mode, AnuPpuccin and Blue Topaz in dark mode, Cupertino in light mode, and Obsidianite in dark mode](assets/showcase/themes.png)](assets/showcase/themes.png "View full size")
-
-Minimal, Things, AnuPpuccin, and Blue Topaz are among the [most downloaded Obsidian themes](https://releases.obsidian.md/stats/theme). The screenshots above come from the actual plugin in Obsidian.
-
-## Start with one task
-
-### 1. Write it. Tag it. Make it a card.
-
-Add `#TaskCard` to an ordinary Markdown task:
+Add `#TaskCard` to any Obsidian task:
 
 ```markdown
 - [ ] Book a weekend away #TaskCard
 ```
 
-Switch to **Reading view** to see the card. Click it to expand, and click the checkbox when it's done. You can change the indicator tag in Task Card's settings.
+Click to expand the task card and check off subtasks. Don't like #TaskCard? You can change it to any tag you want.
 
-Native unordered and ordered task lists also work inside quotes and callouts. Card edits preserve the list prefix and custom checkbox character; checking or unchecking a card writes `x` or a space. Tags match without regard to case and support nested paths, numeric-leading names, and Unicode symbols such as emoji.
+## From one line to a full card
 
-Nested tags work too: with `TaskCard` as the indicator, `#TaskCard/work` and `#TaskCard/work/urgent` render as cards and keep their full tags when edited.
+![Click + on a card to add a due date, a time, a duration, a priority, a project, a label and a repeat rule, then write subtasks in the description](assets/readme/grow.gif)
 
-<details>
-<summary>Watch: create your first card</summary>
+Just click the + on the card to directly add a date, time, duration, priority, project, label, and repeat rule. Add checkboxes in the description to create subtasks.
 
-[![Create and complete a task in a native Retina Obsidian window with rounded corners and a desktop shadow](assets/showcase/demos/quick-start.png)](assets/showcase/demos/quick-start.png "View full size")
+## Open a card, check it off
 
-</details>
+![Open a card, check off a subtask, and the note stays in sync](assets/readme/edit.gif)
 
-### 2. Add the details as you need them
-
-Click an attribute to edit it in place, or use **+** to add one. Cards support projects, priorities, due dates, scheduled time, duration, labels, and recurrence. Indented text becomes the description; indented checkboxes become subtasks.
+The card brings together the next step, due date, and other task details. Task description, subtasks, and progress are all right there. Every change you make on the card maps one-to-one to your Markdown note.
 
 ```markdown
-- [ ] Plan a weekend in Kyoto #TaskCard #travel [project:: Japan Trip]
+- [ ] Plan a long weekend in Kyoto #TaskCard #travel [due:: 2026-12-17] [project:: Japan Trip]
     - [x] Save the train tickets
-    - [ ] Reserve a place by the river
+    - [ ] Reserve the riverside ryokan
     - [ ] Map a quiet morning walk
 ```
 
-<details>
-<summary>Watch: edit a card without leaving your note</summary>
+## An elegant task list
 
-[![Edit a card title and check off a subtask directly in the real Obsidian app](assets/showcase/demos/edit-a-card.png)](assets/showcase/demos/edit-a-card.png "View full size")
+![A list grouped by project.](assets/readme/list.gif)
 
-</details>
-
-For quick captures, use **Quick add task** from the command palette. It understands shorthand like `Review the draft tomorrow 3pm for 1h !high #writing @Studio every week`. When typing fields in a note, autosuggest helps you choose attributes and natural-language dates such as `tomorrow` or `next fri 2pm`.
-
-<details>
-<summary>Watch: add a task in your note</summary>
-
-[![Type a Markdown task and turn it into a card in a native Retina Obsidian window](assets/showcase/demos/add-a-task.png)](assets/showcase/demos/add-a-task.png "View full size")
-
-</details>
-
-### 3. Build a view of your own
-
-Add a `taskcard` code block to any note. Use the visual editor to choose filters, or write a small query yourself:
+Add a `taskcard` code block to any note to gather all your tasks together. You can customize the filtering, grouping, and sorting. Complete tasks directly from the list, or jump straight to the note where a task lives.
 
 ````markdown
 ```taskcard
-project: ["Japan Trip"]
+project: ["Japan Trip", "Studio"]
 completed: [false]
-editMode: false
-```
-````
-
-Queries and the matrix need [Dataview](https://github.com/blacksmithgu/obsidian-dataview). Individual cards work without it.
-
-Click **Edit** beneath a query to open its **Filters**, **Scope**, and **View** settings. For a list, **List organization** contains **Group by** for project or importance headings, and **Sort by** for original order, importance, due date, or task title. **Completed last** moves finished tasks to the end of each group. Click **Save** to apply these choices and return to the task view. The query remembers them without changing source task order. Existing queries keep their original flat list.
-
-You can also set the options in the code block:
-
-````markdown
-```taskcard
 groupBy: "project"
-sortBy: "priority"
-completedLast: true
-editMode: false
+sortBy: "due"
 ```
 ````
 
-`groupBy` accepts `none`, `project`, or `priority`. `sortBy` accepts `original`, `priority`, `due`, or `title`. Undated tasks follow dated tasks when sorting by due date; equal keys keep their original order.
+Click **Edit** to customize your task form.
 
-<details>
-<summary>Watch: gather tasks with the visual query editor</summary>
+## Eisenhower matrix
 
-[![Filter tasks with the visual query editor in the real Obsidian app, recorded at native Retina resolution](assets/showcase/demos/query-builder.png)](assets/showcase/demos/query-builder.png "View full size")
+![A four-quadrant matrix: important and urgent, important but not urgent, urgent but not important, neither.](assets/readme/matrix.gif)
 
-</details>
+Just add `display: "matrix"` to display your tasks as an Eisenhower matrix. We can sort tasks into four categories: Do, Plan, Delegate and Delete. By setting properties on your tasks, you can define them as important or urgent. (The criteria: a task is important if its priority is high or highest; it is urgent if it is overdue, due today, or due within the urgency window. The urgency window defaults to 3 days and can be changed in the Task Card settings. Tasks without a date are never urgent.)
 
-To make the same view a matrix, add `display: "matrix"`:
+## Editing a note? Just write Markdown
 
-````markdown
-```taskcard
-completed: [false]
-display: "matrix"
-editMode: false
-```
-````
+![Type a task with fields in Live Preview; the fields turn into small chips](assets/readme/chips.gif)
 
-<details>
-<summary>Watch: complete tasks and review your week</summary>
+In Live Preview, projects, dates, and repeat rules appear as small chips next to the text, keeping your notes readable as you write. You can also use a command to add tasks quickly: try the **Quick add task** command and type a natural language task, like `Review the draft tomorrow 3pm for 1h !high #writing @Studio every week`.
 
-[![Complete a task in the Eisenhower matrix and review an errands list in a native Retina Obsidian window](assets/showcase/demos/weekly-review.png)](assets/showcase/demos/weekly-review.png "View full size")
+## Your theme. Your tasks.
 
-</details>
+![The same cards in eight Obsidian themes, light and dark, one after another](assets/readme/themes.gif)
 
-## Beautiful cards. Ordinary Markdown.
+Task Card pulls its colors and fonts directly from your Obsidian theme. We have adapted it for the vast majority of themes, so your vault looks beautiful and consistent.
 
-Everything you add through a card stays readable in your notes. Projects and dates use Dataview inline fields, labels are normal hashtags, and task identity uses Obsidian block IDs.
-
-Card titles and descriptions render Obsidian Markdown, including note links and aliases, emphasis, inline code, math, and embeds. Compact titles stay on one line; hover over a clipped title to read its full formatted text. Click a link to open its target, or edit the surrounding text to see the original Markdown.
+## Still plain Markdown underneath
 
 ```markdown
-- [ ] Book flights to Tokyo #travel #TaskCard [priority:: high] [due:: 2026-10-16] [project:: Japan Trip] ^tc-b3xr9d
+- [ ] Book flights to Tokyo #travel #TaskCard [priority:: high] [due:: 2026-12-16] [project:: Japan Trip] ^tc-b3xr9d
 ```
 
-- **Keep your notes yours.** Read and edit your tasks in Obsidian, a text editor, or on your phone. The task text remains useful if you remove the plugin.
-- **Work with existing tasks.** Tasks from the [Tasks plugin](https://github.com/obsidian-tasks-group/obsidian-tasks) can use their existing emoji or Dataview fields; their format is preserved until you edit them through a card.
-- **Build a routine.** Complete a recurring task and Task Card creates its next occurrence using the Tasks recurrence grammar.
-- **Stay close to your writing.** Live Preview displays task metadata as compact chips while you edit the note.
+- **Your notes stay yours.** Fields use Dataview inline fields, labels are just normal #hashtags, and task identity uses Obsidian's block IDs. Even if you delete the Task Card plugin, your tasks remain completely readable.
+- **Existing tasks just work.** Tasks from the [Tasks plugin](https://github.com/obsidian-tasks-group/obsidian-tasks) keep their original emoji or Dataview fields until you edit them through a card.
+- **Recurring tasks create themselves.** When you complete a repeating task, Task Card generates the next one using the Tasks recurrence syntax.
 
-## Install Task Card
+## Manual install
 
-Open the [Task Card community page](https://community.obsidian.md/plugins/task-card). If installation is available, choose **Add to Obsidian**, then install and enable the plugin. Install **Dataview** as well if you want queries or the matrix.
+Download `plugin-release.zip` from the [latest release](https://github.com/terryli710/Obsidian-TaskCard/releases/latest), put `main.js`, `manifest.json`, and `styles.css` into `.obsidian/plugins/task-card/`, and then enable Task Card.
 
-For early access while a directory review is pending, add `terryli710/Obsidian-TaskCard` through [BRAT](https://tfthacker.com/BRAT).
+## Questions
 
-For manual installation, download `plugin-release.zip` from the [latest release](https://github.com/terryli710/Obsidian-TaskCard/releases/latest), create `.obsidian/plugins/task-card/` in your vault, and place `main.js`, `manifest.json`, and `styles.css` inside it. Enable Task Card under **Settings → Community plugins**.
+**Does it work on mobile?** Yes, both desktop and mobile versions of Obsidian are supported.
 
-## A few useful answers
+**Do I need Dataview?** It is only needed for query lists and the matrix. Single cards do not need it.
 
-**Does it work on mobile?** Yes. Cards and queries support desktop and mobile Obsidian.
+**Can I migrate older Task Card tasks?** Run **Migrate legacy tasks to the new format** in the command palette.
 
-**Do I need Dataview?** Only for query lists and the matrix. Cards themselves work without it.
+**My theme looks off.** [Open an issue](https://github.com/terryli710/Obsidian-TaskCard/issues) with the theme name and a screenshot.
 
-**Can I migrate older Task Card tasks?** Use **Migrate legacy tasks to the new format** to convert tasks from the older format into plain-text fields.
+## About this project
 
-**What if my theme needs a little attention?** [Open an issue](https://github.com/terryli710/Obsidian-TaskCard/issues) with the theme name and a screenshot. The showcase covers several popular themes; individual theme customizations can still affect rendering.
+Task Card has been developed and maintained by one person since 2023. Pull requests are welcome.
 
 [Apache 2.0 license](LICENSE)

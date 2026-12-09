@@ -28,8 +28,10 @@
     }
 
     function chooseSuggestion(suggestion: AttributeValueSuggestion) {
+        // picking a suggestion (Enter, Tab or click) commits it: one Enter saves
         newLabel = suggestion.value;
         suggestionsOpen = false;
+        commitLabelEditing(newLabel);
     }
 
     setTimeout(() => {
@@ -70,31 +72,23 @@
 
 
 <style>
+    /* a chip-sized field (21px pill, 10px sides like every chip); fill and
+       accent ring come from the shared field rule in styles.css */
     .task-card-label-input-container {
         position: relative;
         display: flex;
         align-items: center;
+        gap: 2px;
         box-sizing: border-box;
-        height: 21px; /* matches the unified chip height (chip-polish) */
+        height: 21px;
+        padding: 0 10px;
         border-radius: 999px;
-        overflow: hidden;
         font-size: var(--font-ui-smaller);
-        border: var(--border-width) solid var(--text-accent);
-    }
-
-    .task-card-label-input-container.suggestions-open {
-        overflow: visible;
     }
 
     .task-card-label-input-left-part {
-        background-color: var(--background-primary);
-        border-top-left-radius: 2em;
-        border-bottom-left-radius: 2em;
-        border-top-right-radius: var(--radius-s);
-        border-bottom-right-radius: var(--radius-s);
         display: flex;
         align-items: center;
-        padding: 0 5px;
     }
 
     .task-card-label-input-prefix {
@@ -104,22 +98,25 @@
 
     .task-card-label-input {
         display: inline-block;
-        background-color: var(--background-primary-alt);
-        padding: 0 10px 0 2px;
-        font: inherit;
-        color: var(--text-muted);
-        line-height: 1;
         box-sizing: border-box;
         width: 100px;
         height: 100%;
-        white-space: nowrap;
-        border: none;
         flex-grow: 1;
+        margin: 0;
+        padding: 0;
+        border: none;
+        border-radius: 0;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        line-height: 1;
+        white-space: nowrap;
     }
 
-    .task-card-label-input:focus {
+    .task-card-label-input:focus,
+    .task-card-label-input:hover {
         outline: none;
         box-shadow: none;
+        background: transparent;
     }
-
 </style>

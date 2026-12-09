@@ -35,6 +35,10 @@
     }
   }
 
+  // a label that does not exist yet is still saved by Enter, so say that instead of "no match"
+  $: newLabel = field === 'label' ? query.trim().replace(/^#/, '') : '';
+  $: emptyText = newLabel ? `Enter to add #${newLabel}` : 'No matching values';
+
   function choose(suggestion: AttributeValueSuggestion) {
     dispatch('choose', suggestion);
   }
@@ -84,7 +88,7 @@
       </button>
     {/each}
   {:else}
-    <div class="task-card-value-suggestion empty">No matching values</div>
+    <div class="task-card-value-suggestion empty">{emptyText}</div>
   {/if}
   <div class="task-card-value-suggestion-footer">
     <span>↑↓ navigate</span>
@@ -93,74 +97,41 @@
 </div>
 
 <style>
+  /* surface and row come from the shared floating-surface rules in
+     styles.css; only placement and the suggestion-specific parts live here */
   .task-card-value-suggestions {
     position: absolute;
     z-index: 30;
-    top: calc(100% + 6px);
+    top: calc(100% + var(--tc-float-offset));
     left: 0;
     min-width: 210px;
     max-width: min(280px, calc(100vw - 32px));
     overflow: hidden;
-    box-sizing: border-box;
-    padding: 5px;
-    border: 1px solid var(--background-modifier-border);
-    border-radius: var(--radius-m);
-    background-color: var(--background-primary);
-    box-shadow: 0 5px 18px rgba(0, 0, 0, 0.16);
-    color: var(--text-normal);
   }
 
   .task-card-value-suggestion {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    width: 100%;
     min-width: 0;
-    min-height: 28px;
-    box-sizing: border-box;
-    margin: 0;
-    padding: 6px 9px;
     overflow: hidden;
-    border: 0;
-    border-radius: 7px;
-    background: transparent;
-    box-shadow: none !important;
-    color: var(--text-normal);
-    font-size: var(--font-ui-small);
-    line-height: 1.2;
-    text-align: left;
-    white-space: nowrap;
-    cursor: pointer;
   }
 
-  .task-card-value-suggestion + .task-card-value-suggestion {
-    margin-top: 2px;
-  }
-
-  .task-card-value-suggestion:hover,
-  .task-card-value-suggestion.selected {
-    background-color: var(--background-modifier-hover);
-  }
-
+  /* the value Enter will apply: accent ink; selection stays the neutral fill */
   .task-card-value-suggestion.parsed {
-    background-color: color-mix(in srgb, var(--text-accent) 7%, transparent);
     color: var(--text-accent);
     font-weight: 600;
   }
 
-  .task-card-value-suggestion.parsed:hover,
-  .task-card-value-suggestion.parsed.selected {
-    background-color: color-mix(in srgb, var(--text-accent) 14%, transparent);
-  }
-
   .task-card-value-suggestion.empty {
-    color: var(--text-faint);
+    color: var(--text-muted);
     cursor: default;
   }
 
+  .task-card-value-suggestion.empty:hover {
+    background-color: transparent;
+  }
+
   .suggestion-color {
-    width: 7px;
-    height: 7px;
+    width: 8px;
+    height: 8px;
     flex: 0 0 auto;
     border-radius: 999px;
   }
@@ -176,18 +147,19 @@
     margin-left: auto;
     overflow: hidden;
     flex: 0 1 auto;
-    color: var(--text-faint);
+    color: var(--text-muted);
     font-weight: 400;
     text-overflow: ellipsis;
   }
 
+  /* footer text lines up with the row text above it */
   .task-card-value-suggestion-footer {
     display: flex;
     justify-content: space-between;
-    gap: 10px;
-    margin: 5px 5px 0;
-    padding: 6px 4px 1px;
-    border-top: 1px solid var(--background-modifier-border);
+    gap: var(--tc-row-gap);
+    margin: var(--tc-float-pad) calc(-1 * var(--tc-float-pad)) 0;
+    padding: 6px calc(var(--tc-float-pad) + var(--tc-row-pad-x)) 2px;
+    border-top: 1px solid var(--tc-float-border);
     color: var(--text-faint);
     font-size: var(--font-ui-smaller);
     line-height: 1.2;
