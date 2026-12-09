@@ -1,7 +1,8 @@
 import { MarkdownPostProcessorContext } from 'obsidian';
 import { DocPosition, TextPosition } from '../taskModule/task';
 import TaskCardPlugin from "..";
-import { QueryResult } from "obsidian-dataview/lib/api/plugin-api";
+import type { QueryResult } from "obsidian-dataview/lib/api/plugin-api";
+import type { STask } from 'obsidian-dataview/lib/data-model/serialized/markdown';
 import { get } from 'svelte/store';
 import { SettingStore } from "../settings";
 import { QueryAndTaskListSvelteAdapter } from './queryAndTaskListSvelteAdapter';
@@ -13,7 +14,7 @@ export interface MarkdownTaskMetadata {
   }
 
 export interface CodeBlockProcessor {
-    (source: string, el: HTMLElement, ctx: MarkdownPostProcessorContext): void | Promise<any>;
+    (source: string, el: HTMLElement, ctx: MarkdownPostProcessorContext): void | Promise<unknown>;
   }
 
 export enum StaticTaskCardDisplayMode {
@@ -30,7 +31,7 @@ export class StaticTaskListRenderManager {
     async extractMarkdownTaskMetadata(queryResult: QueryResult): Promise<MarkdownTaskMetadata[]> {
         const mdTaskMetadataList: MarkdownTaskMetadata[] = [];
       
-        for (const task of queryResult.values) {
+        for (const task of queryResult.values as unknown as STask[]) {
           const filePath = task.path;
           // const lineNumber = task.line;
           const startPosition: TextPosition = { line: task.position.start.line, col: task.position.start.col };

@@ -13,7 +13,7 @@
     import FixedOptionsSelect from "./selections/FixedOptionsSelect.svelte";
     import ProjectSelection from "./selections/ProjectSelection.svelte";
     import TagSelect from "./selections/TagSelect.svelte";
-    import Sugar from "sugar";
+    import { SugarDate } from "../utils/sugarDate";
     import { filePathSuggest } from "../utils/filePathSuggester";
 
     import QueryListControls from './QueryListControls.svelte';
@@ -122,7 +122,7 @@
         }
         
         // Parse the date string
-        const time = Sugar.Date.create(value);
+        const time = SugarDate.create(value);
 
         // Validate the parsed time
         if (!time || !isValidDate(time)) {
@@ -151,7 +151,7 @@
         if (!value) {
             return false;
         }
-        return isValidDate(Sugar.Date.create(value));
+        return isValidDate(SugarDate.create(value));
     }
 
     $: startDateInputIsValid = isValidDateInput(startDateString);

@@ -2,15 +2,16 @@
  * Tests for TaskDatabase (src/query/cache.ts): the PositionedTaskProperties
  * database with per-attribute indices and multi-attribute querying.
  *
- * obsidian-dataview is mocked so importing cache.ts never touches the real
+ * the Dataview API accessor is mocked so importing cache.ts never touches the real
  * Dataview plugin package.
  */
-jest.mock('obsidian-dataview', () => ({ getAPI: jest.fn() }));
+jest.mock('../src/utils/dataviewApi', () => ({ getDataviewApi: jest.fn() }));
 
 import { TaskDatabase } from '../src/query/cache';
 import {
   PositionedObsidianTask,
-  PositionedTaskProperties
+  PositionedTaskProperties,
+  taskIndexKey
 } from '../src/taskModule/task';
 
 /** Expose the protected indices for direct index assertions. */
@@ -441,5 +442,44 @@ describe('native label query semantics', () => {
   });
   test('an empty normalized label does not select tasks', () => {
     expect(db.queryTasksByMultipleAttributes({ labelQuery: ['#'] })).toEqual([]);
+  });
+
+  describe('duplicate ids (keyed by file and line)', () => {
+    const entries = (tasks: PositionedObsidianTask[]) =>
+      tasks.map((task) => ({ id: taskIndexKey(task), item: task }));
+    const dupA = makeTask({ id: 'dup', content: 'copy A', filePath: 'a.md', line: 1 });
+    const dupA2 = makeTask({ id: 'dup', content: 'copy A2', filePath: 'a.md', line: 4 });
+    const dupB = makeTask({ id: 'dup', content: 'copy B', filePath: 'b.md', line: 1 });
+
+    beforeEach(() => {
+      db.updateDatabase(entries([dupA, dupA2, dupB]));
+    });
+
+    it('keys differ by file and line, and cannot be confused by colons in paths', () => {
+      expect(new Set([dupA, dupA2, dupB].map(taskIndexKey)).size).toBe(3);
+      const x = makeTask({ id: 'x', content: 'x', filePath: 'a:1', line: 2 });
+      const y = makeTask({ id: 'x', content: 'x', filePath: 'a', line: 12 });
+      expect(taskIndexKey(x)).not.toBe(taskIndexKey(y));
+    });
+
+    it('returns every duplicate from queries and getTasksById', () => {
+      expect(db.queryTasksByMultipleAttributes({}).map((t) => t.content).sort())
+        .toEqual(['copy A', 'copy A2', 'copy B']);
+      expect(db.getTasksById('dup').map((t) => t.content).sort())
+        .toEqual(['copy A', 'copy A2', 'copy B']);
+      expect(db.getTasksById('missing')).toEqual([]);
+    });
+
+    it('refreshing one file removes only that file entries', () => {
+      db.refreshTasksByFileList(['a.md'], []);
+      expect(db.getTasksById('dup').map((t) => t.content)).toEqual(['copy B']);
+    });
+
+    it('a refresh after lines move leaves no stale entries', () => {
+      const moved = makeTask({ id: 'dup', content: 'copy A', filePath: 'a.md', line: 7 });
+      db.refreshTasksByFileList(['a.md'], entries([moved]));
+      expect(db.getLength()).toBe(2);
+      expect(db.getTasksById('dup').map((t) => t.docPosition.start.line).sort()).toEqual([1, 7]);
+    });
   });
 });

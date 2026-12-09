@@ -1,4 +1,5 @@
 import { logger } from '../utils/log';
+import { findV1HiddenSpan } from './legacyNotation';
 import { escapeRegExp, extractTags } from '../utils/regexUtils';
 import { kebabToCamel } from '../utils/stringCaseConverter';
 import { toArray, toBoolean } from '../utils/typeConversion';
@@ -14,15 +15,35 @@ import {
   extractBlockId,
   extractEmojiFields,
   extractInlineFields,
+  findInlineFieldSpans,
+  KNOWN_FIELD_KEYS,
   isV2TaskId,
   parseIsoScheduleValue,
   priorityWordToNumber
 } from './fieldSyntax';
 import { parseScheduleInput } from './temporal';
+import { activeSpan, captureSourceLineState } from './taskLinePatch';
 import { parseTaskLine, countTaskDescriptionLines } from '../utils/taskLine';
 import { protectMarkdownSyntax } from '../utils/markdownSyntax';
 
-const V1_HIDDEN_SPAN = /<span( class="[^"]+")? style="display:none">\{.*\}<\/span>/;
+/** Shape of the legacy v1 hidden-span JSON metadata; every field is optional and unvalidated. */
+interface LegacyTaskAttributes {
+  id?: string;
+  priority?: ObsidianTask['priority'];
+  description?: string;
+  order?: ObsidianTask['order'];
+  project?: ObsidianTask['project'];
+  sectionID?: ObsidianTask['sectionID'];
+  labels?: string[];
+  parent?: ObsidianTask['parent'];
+  children?: ObsidianTask['children'];
+  schedule?: ObsidianTask['schedule'];
+  due?: ObsidianTask['due'];
+  duration?: ObsidianTask['duration'];
+  recurrence?: ObsidianTask['recurrence'];
+  metadata?: ObsidianTask['metadata'];
+}
+
 
 
 export class TaskParser {
@@ -72,25 +93,25 @@ export class TaskParser {
   }
   
   parseTaskEl(taskEl: HTMLElement): ObsidianTask {
-    function parseAttributes(): any {
+    const parseAttributes = (): LegacyTaskAttributes | null => {
       try {
         const hiddenSpans = this.selectHiddenSpans(taskEl);
         if (hiddenSpans.length === 0) { return null; }
         const spanElement = hiddenSpans[0];
         if (spanElement) {
-          return JSON.parse(spanElement.textContent || '{}');
+          return JSON.parse(spanElement.textContent || '{}') as LegacyTaskAttributes;
         }
         return null;
       } catch (e) {
-        console.warn(`Failed to parse attributes: ${e}`);
+        console.warn(`Failed to parse attributes: ${String(e)}`);
         return null;
       }
-    }
+    };
 
     // logger.debug(`Parsing task element: ${taskEl.outerHTML}`);
   
     const task = new ObsidianTask();
-    const attributes = parseAttributes.bind(this)();
+    const attributes = parseAttributes();
     if (attributes === null) { return task; }
 
     task.id = attributes.id || '';
@@ -174,14 +195,14 @@ export class TaskParser {
     task.metadata.sourceMarkdown = sourceMarkdown;
     const errors: string[] = [];
   
-    const tryParseAttribute = (
+    const tryParseAttribute = <T>(
       attributeName: string,
-      parseFunc: (val: string) => any,
+      parseFunc: (val: string) => T | null,
       value: string,
       type: string
-    ) => {
+    ): T | null => {
       try {
-        let parsedValue = parseFunc(value);
+        let parsedValue: unknown = parseFunc(value);
         if (parsedValue === null) {
           throw new Error(`Failed to parse ${attributeName}: ${value}`);
         }
@@ -189,22 +210,22 @@ export class TaskParser {
         // Type specific parsing if needed
         switch (type) {
           case 'array':
-            parsedValue = toArray(parsedValue);
+            parsedValue = toArray(parsedValue as string);
             break;
           case 'boolean':
-            parsedValue = toBoolean(parsedValue);
+            parsedValue = toBoolean(parsedValue as string);
             break;
           case 'string':
             break;
           case 'other':
             break;
           default:
-            parsedValue = JSON.parse(parsedValue);
+            parsedValue = JSON.parse(parsedValue as string);
             break;
         }
-        return parsedValue;
+        return parsedValue as T | null;
       } catch (e) {
-        errors.push(`${attributeName} attribute error: ${e.message}`);
+        errors.push(`${attributeName} attribute error: ${e instanceof Error ? e.message : String(e)}`);
         return null;
       }
     };
@@ -233,7 +254,8 @@ export class TaskParser {
 
     // Utility function to check if all lines start with a space
     const allLinesStartWithSpace = (lines: string[]): boolean => {
-      return lines.every(line => line.startsWith(" "));
+      // blank separator lines carry no indentation and must not stop the dedent
+      return lines.some(line => line.trim()) && lines.every(line => !line.trim() || line.startsWith(" "));
     };
 
     // Utility function to remove the leading space from all lines
@@ -274,6 +296,7 @@ export class TaskParser {
 
     // v2 attributes: Dataview inline fields ([key:: value] / (key:: value)),
     // with unknown keys preserved verbatim for round-tripping
+    const fieldSourceLine = taskMarkdown;
     const inlineFields = extractInlineFields(taskMarkdown);
     taskMarkdown = inlineFields.rest;
 
@@ -340,28 +363,28 @@ export class TaskParser {
 
       switch (attributeName) {
         case 'schedule':
-          task.schedule = tryParseAttribute('schedule', this.parseSchedule.bind(this), attributeValue, 'other');
+          task.schedule = tryParseAttribute('schedule', (val) => this.parseSchedule(val), attributeValue, 'other');
           break;
         case 'due':
-          task.due = tryParseAttribute('due', this.parseSchedule.bind(this), attributeValue, 'other');
+          task.due = tryParseAttribute('due', (val) => this.parseSchedule(val), attributeValue, 'other');
           break;
         case 'duration':
-          task.duration = tryParseAttribute('duration', this.parseDuration.bind(this), attributeValue, 'other');
+          task.duration = tryParseAttribute('duration', (val) => this.parseDuration(val), attributeValue, 'other');
           break;
         case 'recurrence':
-          task.recurrence = tryParseAttribute('recurrence', this.parseRecurrence.bind(this), attributeValue, 'string');
+          task.recurrence = tryParseAttribute('recurrence', (val) => this.parseRecurrence(val), attributeValue, 'string');
           break;
         case 'project':
-          task.project = tryParseAttribute('project', this.parseProject.bind(this), attributeValue, 'string');
+          task.project = tryParseAttribute('project', (val) => this.parseProject(val), attributeValue, 'string');
           break;
         case 'metadata':
-          task.metadata = tryParseAttribute('metadata', JSON.parse, attributeValue, 'other');
+          task.metadata = tryParseAttribute('metadata', (val) => JSON.parse(val) as ObsidianTask['metadata'], attributeValue, 'other');
           break;
         default: {
           const taskKey = attributeName as keyof ObsidianTask;
           if (taskKey in task) {
             const type = typeof task[taskKey];
-            (task as any)[taskKey] = tryParseAttribute(attributeName, (val) => val, attributeValue, type);
+            (task as unknown as Record<string, unknown>)[taskKey] = tryParseAttribute<string>(attributeName, (val) => val, attributeValue, type);
             if (task[taskKey] !== null) {
               parsedAttributeNames.push(taskKey);
             }
@@ -371,9 +394,37 @@ export class TaskParser {
       }
     }
 
+    // Set after the loop: a legacy `metadata` attribute replaces task.metadata.
+    if (matches.length > 0 && task.metadata) task.metadata.parsedLegacyNotation = true;
+
     // Emoji-derived values first, canonical fields last so they win
     this.applyKnownFields(task, emojiFields.known, errors);
-    this.applyKnownFields(task, inlineFields.known, errors);
+    const unusableKeys = new Set<KnownFieldKey>();
+    this.applyKnownFields(task, inlineFields.known, errors, unusableKeys);
+
+    // A field-style line is later patched in place; emoji and legacy lines
+    // keep the canonical writer until their first card edit.
+    const emojiFree =
+      Object.keys(emojiFields.known).length === 0 &&
+      emojiFields.priority === null &&
+      emojiFields.foreign.length === 0;
+    if (matches.length === 0 && emojiFree) {
+      task.metadata.sourceLineState = captureSourceLineState(task);
+    } else if (unusableKeys.size > 0) {
+      // The canonical writer cannot represent an empty or unparseable known
+      // field, so carry it as a verbatim foreign field instead of dropping it.
+      const spans = findInlineFieldSpans(fieldSourceLine);
+      const keptKnown = new Set(
+        KNOWN_FIELD_KEYS.filter((key) => unusableKeys.has(key)).map((key) => activeSpan(spans, key))
+      );
+      const emojiForeign = emojiFields.foreign;
+      task.metadata.foreignFields = [
+        ...spans
+          .filter((span) => (span.canonicalKey === null) || keptKnown.has(span))
+          .map((span) => span.raw),
+        ...emojiForeign
+      ];
+    }
 
     if (noticeFunc && errors.length > 0) {
       for (const error of errors) {
@@ -388,7 +439,8 @@ export class TaskParser {
   private applyKnownFields(
     task: ObsidianTask,
     known: Partial<Record<KnownFieldKey, string>>,
-    errors: string[]
+    errors: string[],
+    unusable?: Set<KnownFieldKey>
   ): void {
     const applyOrReport = <V>(
       key: string,
@@ -397,6 +449,7 @@ export class TaskParser {
       assign: (v: V) => void
     ) => {
       if (value === null || value === undefined) {
+        unusable?.add(key as KnownFieldKey);
         errors.push(`${key} attribute error: failed to parse "${rawValue}"`);
       } else {
         assign(value);
@@ -404,7 +457,12 @@ export class TaskParser {
     };
 
     for (const [key, rawValue] of Object.entries(known)) {
+      // an empty value means "absent", not an error
       if (rawValue === undefined) continue;
+      if (rawValue.trim() === '') {
+        unusable?.add(key as KnownFieldKey);
+        continue;
+      }
       switch (key as KnownFieldKey) {
         case 'priority':
           applyOrReport(key, rawValue, priorityWordToNumber(rawValue), (v) => (task.priority = v));
@@ -441,6 +499,8 @@ export class TaskParser {
         case 'completion':
           if (/^\d{4}-\d{2}-\d{2}$/.test(rawValue)) {
             task.completionDate = rawValue;
+          } else {
+            unusable?.add('completion');
           }
           break;
       }
@@ -457,8 +517,7 @@ export class TaskParser {
     noticeFunc: (msg: string) => void = null
   ): ObsidianTask {
     const firstLine = taskMarkdown.split('\n', 1)[0];
-    const span = V1_HIDDEN_SPAN.exec(firstLine);
-    if (span && !protectMarkdownSyntax(firstLine.slice(0, span.index) + ' '.repeat(span[0].length) + firstLine.slice(span.index + span[0].length)).contains(span.index)) {
+    if (findV1HiddenSpan(firstLine)) {
       return this.parseFormattedTaskMarkdown(taskMarkdown);
     }
     return this.parseTaskMarkdown(taskMarkdown, noticeFunc);
@@ -499,7 +558,8 @@ export class TaskParser {
 
     // Utility function to check if all lines start with a space
     const allLinesStartWithSpace = (lines: string[]): boolean => {
-      return lines.every(line => line.startsWith(" "));
+      // blank separator lines carry no indentation and must not stop the dedent
+      return lines.some(line => line.trim()) && lines.every(line => !line.trim() || line.startsWith(" "));
     };
 
     // Utility function to remove the leading space from all lines
@@ -546,17 +606,17 @@ export class TaskParser {
     task.labels = contentLabels.filter((label) => label.toLowerCase() !== `#${this.indicatorTag}`.toLowerCase());
   
     // Helper function to parse JSON attributes
-    function parseJSONAttribute<T>(attributeValue: any, attributeName: string, fallbackValue: T | null): T | null {
+    function parseJSONAttribute<T>(attributeValue: T | undefined, attributeName: string, fallbackValue: T | null): T | null {
       try {
         return attributeValue !== undefined ? attributeValue : fallbackValue;
       } catch (e) {
-        logger.warn(`Failed to parse ${attributeName} attribute: ${e.message}`);
+        logger.warn(`Failed to parse ${attributeName} attribute: ${e instanceof Error ? e.message : String(e)}`);
         return fallbackValue;
       }
     }
   
     // Extracting and parsing the JSON attributes
-    const metadata = JSON.parse(match[2]);
+    const metadata = JSON.parse(match[2]) as LegacyTaskAttributes | null;
     if (!metadata) {
       logger.warn(`Failed to parse metadata: ${match[3]}`);
       return task;
@@ -577,6 +637,7 @@ export class TaskParser {
     task.recurrence = parseJSONAttribute(metadata['recurrence'], 'recurrence', null);
     task.metadata = parseJSONAttribute(metadata['metadata'], 'metadata', {});
     task.metadata.sourceMarkdown = sourceMarkdown;
+    task.metadata.parsedLegacyNotation = true;
     if (sourcePrefix) {
       task.metadata.sourceTaskPrefix = sourcePrefix.prefix;
       task.metadata.sourceTaskStatus = sourcePrefix.status;

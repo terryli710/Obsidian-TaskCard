@@ -5,7 +5,7 @@ import { DefaultSettings, SettingStore, SettingsTab } from './settings';
 import { logger } from './utils/log';
 import { deepMerge } from './utils/deepMerge';
 import AttributeSuggest from './autoSuggestions/EditorSuggestions';
-import { Project, ProjectModule } from './taskModule/project';
+import { ProjectModule } from './taskModule/project';
 import { TaskParser } from './taskModule/taskParser';
 import { TaskValidator } from './taskModule/taskValidator';
 import { StaticTaskListRenderManager, TaskCardRenderManager } from './renderer/index';
@@ -21,7 +21,7 @@ import { ObsidianTask } from './taskModule/task';
 import { Notice } from 'obsidian';
 import { createTaskCardLivePreviewConcealExtension } from './editor';
 import { QuickAddTaskModal } from './modal/quickAddTaskModal';
-import { getAPI } from 'obsidian-dataview';
+import { getDataviewApi } from './utils/dataviewApi';
 
 
 export default class TaskCardPlugin extends Plugin {
@@ -55,6 +55,8 @@ export default class TaskCardPlugin extends Plugin {
     this.projectModule = new ProjectModule();
     this.taskParser = new TaskParser(SettingStore, this.projectModule);
     this.taskFormatter = new TaskFormatter(SettingStore);
+    this.taskFormatter.lineStateOf = (line) =>
+      this.taskParser.parseAnyTaskMarkdown(line)?.metadata?.sourceLineState;
     this.taskValidator = new TaskValidator(SettingStore);
     this.taskCardRenderManager = new TaskCardRenderManager(this);
     this.fileOperator = new FileOperator(this, this.app);
@@ -81,10 +83,10 @@ export default class TaskCardPlugin extends Plugin {
   
   async loadSettings() {
     // Load saved settings from storage
-    const loadedSettings = await this.loadData();
+    const loadedSettings = (await this.loadData()) as Partial<TaskCardSettings> | null;
   
     // Initialize settings with default values
-    let initialSettings = JSON.parse(JSON.stringify(DefaultSettings));
+    const initialSettings = JSON.parse(JSON.stringify(DefaultSettings)) as TaskCardSettings;
   
     // Deep merge the objects
     const mergedSettings = deepMerge<TaskCardSettings>({}, initialSettings, loadedSettings);
@@ -139,13 +141,13 @@ export default class TaskCardPlugin extends Plugin {
     this.registerEvent(
       this.app.workspace.on(
         'layout-change', 
-        this.taskMonitor.layoutChangeHandler.bind(this.taskMonitor)
+        () => this.taskMonitor.layoutChangeHandler()
         )
     );
 
     // @ts-ignore
     this.registerEvent(this.app.metadataCache.on("dataview:metadata-change",
-    (type, file, oldPath?) => { 
+    (type: string, file: { path: string }, oldPath?: string) => {
       // update cache tasks
       this.cache.taskCache
         .refreshTasksByFileList([file.path], type === 'rename' && oldPath ? [oldPath] : [])
@@ -192,7 +194,7 @@ export default class TaskCardPlugin extends Plugin {
           this.app.vault
         );
         new Notice(
-          `[TaskCard] Migrated ${migratedCount} legacy task${
+          `TaskCard: migrated ${migratedCount} legacy task${
             migratedCount === 1 ? '' : 's'
           } to the new format.`
         );
@@ -246,7 +248,7 @@ export default class TaskCardPlugin extends Plugin {
       id: 'create-project',
       name: 'Create a new project',
       callback: () => {
-        const projectCreationModel = new CreateProjectModal(this.app, this.projectModule.addProject.bind(this.projectModule));
+        const projectCreationModel = new CreateProjectModal(this.app, (result) => this.projectModule.addProject(result));
         projectCreationModel.open();
       }
     })
@@ -311,7 +313,9 @@ export default class TaskCardPlugin extends Plugin {
   // "dataview:index-ready" fires only once per Dataview load; when this plugin
   // loads after Dataview is already indexed (e.g. plugin reload) the event
   // never arrives, so the current index state must be checked directly.
-  if (getAPI(this.app)?.index?.initialized) {
+  // DataviewApi.index is typed through a lib-relative path TS cannot resolve
+  const dataviewApi = getDataviewApi(this.app) as { index?: { initialized?: boolean } } | undefined;
+  if (dataviewApi?.index?.initialized) {
     initializeCache();
   }
 
@@ -329,7 +333,7 @@ export default class TaskCardPlugin extends Plugin {
   async onload() {
     await this.loadSettings();
     this.projectModule.updateProjects(
-      this.settings.userMetadata.projects as Project[]
+      this.settings.userMetadata.projects
     );
     this.addSettingTab(new SettingsTab(this.app, this));
     this.registerEditorExtension(createTaskCardLivePreviewConcealExtension());

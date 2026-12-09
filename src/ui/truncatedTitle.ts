@@ -7,7 +7,7 @@ let nextTooltipId = 0;
 
 export function truncatedTitle(node: HTMLElement, content: string | TaskMarkdownOptions) {
   const doc = node.ownerDocument;
-  const win = doc.defaultView!;
+  const win = doc.defaultView;
   const focusTarget = node.closest<HTMLElement>('[tabindex]') ?? node;
   let tooltip: HTMLDivElement | null = null;
   let pointerInsideTooltip = false;
@@ -26,7 +26,7 @@ export function truncatedTitle(node: HTMLElement, content: string | TaskMarkdown
     clearTimers();
     if (!tooltip) return;
     const ids = (focusTarget.getAttribute('aria-describedby') ?? '')
-      .split(/\s+/).filter(id => id && id !== tooltip!.id);
+      .split(/\s+/).filter(id => id && id !== tooltip.id);
     if (ids.length) focusTarget.setAttribute('aria-describedby', ids.join(' '));
     else focusTarget.removeAttribute('aria-describedby');
     renderedTooltip?.destroy();

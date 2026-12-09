@@ -29,7 +29,7 @@ export class DescriptionParser {
             try {
                 descriptionMarkdown += htmlToMarkdown(listEl.outerHTML) + "\n";
             } catch (error) {
-                throw new Error(`Failed to convert HTML to Markdown: ${error.message}`);
+                throw new Error(`Failed to convert HTML to Markdown: ${String((error as { message?: unknown } | null)?.message ?? error)}`);
             }
         }
         // strip the trailing separator newline: a description ending in "\n"
@@ -50,7 +50,7 @@ export class DescriptionParser {
         let finishedTasks = 0;
         
         // Find all matches
-        let match;
+        let match: RegExpExecArray | null;
         while ((match = taskRegex.exec(description)) !== null) {
             totalTasks++;
             // only [x]/[X] count as finished; other markers ([-], [/], [?]) do not

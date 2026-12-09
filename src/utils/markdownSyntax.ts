@@ -2,9 +2,20 @@
  * separates literal/link syntax from task fields; Obsidian renders Markdown.
  * Placeholders also retain spaces inside code while task fields normalize.
  */
-function* wholeDelimiterMatches(source: string, pattern: RegExp) {
+/** Yield the non-overlapping matches of `pattern` that start at a whole
+ * delimiter run. `startChars` must match every character a `pattern` match
+ * can begin with: positions holding any other character cannot start a match,
+ * so the scan jumps straight to the next candidate instead of running the
+ * sticky regex at every index (this scan dominated task indexing time).
+ */
+export function* wholeDelimiterMatches(source: string, pattern: RegExp, startChars: RegExp) {
   const anchored = new RegExp(pattern.source, pattern.flags.replace('g', 'y'));
+  const candidates = new RegExp(startChars.source, 'g');
   for (let index = 0; index < source.length;) {
+    candidates.lastIndex = index;
+    const candidate = candidates.exec(source);
+    if (!candidate) return;
+    index = candidate.index;
     const delimiter = source[index];
     if ((delimiter === '`' || delimiter === '$') && source[index - 1] === delimiter) {
       // Skip partial runs before matching to avoid retrying every suffix.
@@ -75,13 +86,15 @@ export function protectMarkdownSyntax(source: string, options: {
   // Backtick delimiters must have the same length. Link destinations support
   // parentheses, wikilinks include aliases/anchors, and escapes are literal.
   const protectedSyntax = /\\[\s\S]|(`+)(?!`)[\s\S]*?[^`]\1(?!`)|!?\[\[(?:\\.|[^\]])*\]\]|%%[\s\S]*?%%|<!--[\s\S]*?-->|<[^>\n]+>|https?:\/\/[^\s<>\])]+|\$\$(?!\$)(?:\\.|[^$]|\$(?!\$))*?\$\$(?!\$)|\$(?!\$)(?:\\.|[^$\n])+\$(?!\$)|==(?=\S)(?:\\.|[^\n])*?\S==/g;
-  const candidates = [...wholeDelimiterMatches(source, protectedSyntax)]
+  // First characters of every protectedSyntax alternative, in order.
+  const protectedSyntaxStart = /[\\`![%<h$=]/;
+  const candidates = [...wholeDelimiterMatches(source, protectedSyntax, protectedSyntaxStart)]
     .filter(match => {
       const legacy = options.legacyNotation;
       return !legacy?.start || !legacy.end ||
         !match[0].startsWith(legacy.start) || !match[0].endsWith(legacy.end);
     })
-    .map(match => ({ from: match.index!, to: match.index! + match[0].length }));
+    .map(match => ({ from: match.index, to: match.index + match[0].length }));
   candidates.push(...inlineLinkRanges(source));
   candidates.sort((a, b) => a.from - b.from || b.to - a.to);
   let text = '';
@@ -114,7 +127,7 @@ export function protectCodeFields(source: string) {
   const codeSyntax = /\\[\s\S]|(`+)(?!`)[\s\S]*?[^`]\1(?!`)/g;
   let markdown = '';
   let cursor = 0;
-  for (const match of wholeDelimiterMatches(source, codeSyntax)) {
+  for (const match of wholeDelimiterMatches(source, codeSyntax, /[\\`]/)) {
     const fragment = match[0];
     markdown += source.slice(cursor, match.index) +
       (fragment.startsWith('`') && !fragment.includes('\n')
@@ -128,7 +141,7 @@ export function protectCodeFields(source: string) {
       for (const code of host.querySelectorAll('code')) {
         const walker = host.ownerDocument.createTreeWalker(code, 4 /* SHOW_TEXT */);
         let text: Node | null;
-        while ((text = walker.nextNode())) text.nodeValue = text.nodeValue!.split(marker).join('::');
+        while ((text = walker.nextNode())) text.nodeValue = text.nodeValue.split(marker).join('::');
       }
     }
   };

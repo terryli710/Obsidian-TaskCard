@@ -99,7 +99,7 @@
             if (newSchedule) {
                 schedule = newSchedule;
             } else {
-                new Notice(`[TaskCard] Invalid schedule date: ${scheduleString}`);
+                new Notice(`TaskCard: invalid schedule date: ${scheduleString}`);
                 scheduleString = canonicalScheduleString();
                 updateScheduleDisplay();
                 return;

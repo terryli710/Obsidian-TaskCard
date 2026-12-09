@@ -14,7 +14,7 @@ Turn Markdown checkboxes into interactive cards. Give each project its own color
 
 ### Make room for what matters
 
-The Eisenhower matrix gives your tasks four places: **Do, Plan, Delegate, and Delete**. Priority and due dates determine where each task appears, while project colors keep its context close. Compact rows keep the board tidy; hover for a full title or expand a task for its details.
+The Eisenhower matrix gives your tasks four places: **Do, Plan, Delegate, and Delete**. Priority and due dates determine where each task appears, while project colors keep its context close. A task is important when its priority is high or highest, and urgent when it is overdue, due today, or due within the urgency window (3 days by default, set in Task Card settings). Undated tasks are never urgent. Compact rows keep the board tidy; hover for a full title or expand a task for its details.
 
 [![A weekly Eisenhower matrix in the real Obsidian app, with twelve tasks across four projects arranged into Do, Plan, Delegate, and Delete](assets/showcase/weekly-matrix.png)](assets/showcase/weekly-matrix.png "View full size")
 

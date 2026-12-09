@@ -80,7 +80,7 @@
         if (newRecurrence) {
           recurrence = newRecurrence;
         } else {
-          new Notice(`[TaskCard] Invalid recurrence rule: ${recurrenceString} (try e.g. "every week")`);
+          new Notice(`TaskCard: invalid recurrence rule: ${recurrenceString} (try e.g. "every week")`);
           recurrenceString = recurrence || '';
           return;
         }

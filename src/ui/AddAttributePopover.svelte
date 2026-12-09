@@ -126,7 +126,7 @@
     }
     if (attribute === 'project') {
       if (availableProjects.length === 0) {
-        new Notice('[TaskCard] No projects available. Add one in Settings Tab.');
+        new Notice('TaskCard: no projects available. Add one in the plugin settings.');
         closePopover();
         return;
       }

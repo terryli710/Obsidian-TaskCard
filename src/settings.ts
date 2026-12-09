@@ -11,7 +11,8 @@ import { LabelModule } from './taskModule/labels/index';
 import type {
   GoogleSyncSetting,
   AppleCalendarSyncSetting,
-  SyncSetting
+  SyncSetting,
+  SyncMappings
 } from './api/syncTypes';
 import { cardDisplaySettings } from './settings/displaySettings';
 
@@ -34,13 +35,14 @@ export interface TaskCardSettings {
     defaultMode: string;
     upcomingMinutes: number;
     queryDisplayMode: string;
+    urgentWithinDays: number;
     styleMetadataInLivePreview: boolean;
   };
   userMetadata: {
-    projects: any;
-    defaultProject: any;
+    projects: Project[];
+    defaultProject: Project | null;
     /** external sync mappings keyed by task block id (v2 keeps them out of notes) */
-    syncMappingsById?: Record<string, any>;
+    syncMappingsById?: Record<string, SyncMappings>;
     /** Google Calendar pull-sync bookkeeping (last successful poll) */
     googleSyncState?: { lastPullMs: number };
   };
@@ -69,6 +71,7 @@ export const DefaultSettings: TaskCardSettings = {
     defaultMode: 'single-line',
     upcomingMinutes: 15,
     queryDisplayMode: 'list',
+    urgentWithinDays: 3,
     styleMetadataInLivePreview: true
   },
   userMetadata: {
@@ -124,8 +127,8 @@ export class SettingsTab extends PluginSettingTab {
     cardDisplaySettings(
       this.containerEl,
       this.plugin.settings,
-      this.plugin.writeSettings.bind(this.plugin),
-      this.display.bind(this),
+      (change) => this.plugin.writeSettings(change),
+      () => this.display(),
       this.app
     );
 
@@ -177,7 +180,7 @@ export class SettingsTab extends PluginSettingTab {
         })
       };
       if (!this.plugin.projectModule.addProject(project)) {
-        new Notice('[TaskCard] Project names must be unique.');
+        new Notice('TaskCard: project names must be unique.');
         return;
       }
 
@@ -234,8 +237,8 @@ export class SettingsTab extends PluginSettingTab {
               this.app,
               this.plugin,
               project,
-              this.updateProjectsToSettings.bind(this),
-              this.display.bind(this)
+              () => this.updateProjectsToSettings(),
+              () => this.display()
             ).open();
           });
       })
@@ -248,8 +251,8 @@ export class SettingsTab extends PluginSettingTab {
               this.app,
               this.plugin,
               project,
-              this.updateProjectsToSettings.bind(this),
-              this.display.bind(this)
+              () => this.updateProjectsToSettings(),
+              () => this.display()
             ).open();
           });
       });
@@ -303,7 +306,7 @@ export class SettingsTab extends PluginSettingTab {
     const applyIndicatorTag = async (): Promise<void> => {
       const newIndicatorTag = textField.getValue().trim().replace(/^#+/, '');
       if (!newIndicatorTag || !this.labelModule.isValidLabel(newIndicatorTag)) {
-        new Notice(`[TaskCard] Invalid indicator tag: ${newIndicatorTag}`);
+        new Notice(`TaskCard: invalid indicator tag: ${newIndicatorTag}`);
         return;
       }
 
@@ -452,7 +455,7 @@ class ProjectEditModal extends Modal {
   private async save(): Promise<void> {
     this.editedProject.name = this.editedProject.name.trim();
     if (!this.editedProject.name) {
-      new Notice('[TaskCard] Project name cannot be empty.');
+      new Notice('TaskCard: project name cannot be empty.');
       return;
     }
 
@@ -464,7 +467,7 @@ class ProjectEditModal extends Modal {
           project.name === this.editedProject.name
       );
     if (duplicateName) {
-      new Notice('[TaskCard] Project names must be unique.');
+      new Notice('TaskCard: project names must be unique.');
       return;
     }
 
@@ -472,7 +475,7 @@ class ProjectEditModal extends Modal {
       this.editedProject.id
     );
     if (!original) {
-      new Notice('[TaskCard] Project no longer exists.');
+      new Notice('TaskCard: project no longer exists.');
       return;
     }
     const originalProject = { ...original };

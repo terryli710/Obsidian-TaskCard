@@ -40,6 +40,7 @@ describe('DefaultSettings shape', () => {
       defaultMode: 'single-line',
       upcomingMinutes: 15,
       queryDisplayMode: 'list',
+      urgentWithinDays: 3,
       styleMetadataInLivePreview: true
     });
   });
@@ -183,8 +184,9 @@ describe('SettingsTab.display() smoke test', () => {
       'Display',
       'Default display mode',
       'Upcoming window',
+      'Matrix urgency window',
       'Query display mode',
-      'Style task metadata in Live Preview',
+      'Style task metadata in live preview',
       'Projects',
       'Add a project',
       'Default project'
@@ -210,7 +212,7 @@ describe('SettingsTab.display() smoke test', () => {
     setNameSpy.mockRestore();
   });
 
-  it('Style task metadata in Live Preview toggle calls workspace.updateOptions() on change, so open editors update immediately', async () => {
+  it('Style task metadata in live preview toggle calls workspace.updateOptions() on change, so open editors update immediately', async () => {
     const { tab, fakePlugin, app } = makeTab();
 
     let toggleComponent: any = null;
@@ -219,7 +221,7 @@ describe('SettingsTab.display() smoke test', () => {
       .spyOn(Setting.prototype, 'addToggle')
       .mockImplementation(function (this: any, cb) {
         const result = originalAddToggle.call(this, cb);
-        if (this.__name === 'Style task metadata in Live Preview') {
+        if (this.__name === 'Style task metadata in live preview') {
           toggleComponent = this.__components[this.__components.length - 1];
         }
         return result;

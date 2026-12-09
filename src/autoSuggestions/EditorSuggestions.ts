@@ -34,8 +34,9 @@ export default class AttributeSuggest extends EditorSuggest<SuggestInformation> 
 
     // @ts-ignore
     this.scope.register([], 'Tab', (evt: KeyboardEvent) => {
-      // @ts-ignore
-      this.suggestions.useSelectedItem(evt);
+      // `suggestions` is internal to EditorSuggest and absent from the typings.
+      (this as unknown as { suggestions: { useSelectedItem(evt: KeyboardEvent): void } })
+        .suggestions.useSelectedItem(evt);
       return false;
     });
   }

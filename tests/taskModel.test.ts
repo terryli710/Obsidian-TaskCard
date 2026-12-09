@@ -9,7 +9,7 @@ import type { DocPosition, ScheduleDate } from '../src/taskModule/task';
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-describe('DateOnly / TimeOnly runtypes', () => {
+describe('DateOnly / TimeOnly guards', () => {
   it('should accept valid YYYY-MM-DD dates', () => {
     expect(DateOnly.guard('2024-08-15')).toBe(true);
     expect(DateOnly.guard('1999-01-01')).toBe(true);

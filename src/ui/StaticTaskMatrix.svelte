@@ -2,48 +2,48 @@
     import { PositionedObsidianTask } from "../taskModule/task";
     import StaticTaskItem from './StaticTaskItem.svelte';
     import TaskCardPlugin from "..";
+    import { SettingStore } from "../settings";
+    import { matrixQuadrant, type MatrixQuadrant } from "../query/matrixQuadrant";
+    import { moment } from "../utils/obsidianMoment";
+    import { onDestroy } from "svelte";
 
     export let taskList: PositionedObsidianTask[];
     export let plugin: TaskCardPlugin;
 
-    let counts = {
-        do: { count: 0, completedTasks: 0 },
-        plan: { count: 0, completedTasks: 0 },
-        delegate: { count: 0, completedTasks: 0 },
-        delete: { count: 0, completedTasks: 0 }
-    };
+    // Quadrants: important = priority 1 or 2; urgent = overdue, due today, or
+    // due within the urgency window (setting); undated tasks are never urgent.
+    // One categorization per render pass feeds both the counts and the lists.
+    // `today` makes the local date a reactive dependency: urgency shifts at
+    // midnight (also after sleep/resume) without waiting for a task refresh.
+    let today = moment().format('YYYY-MM-DD');
+    const dayTimer = window.setInterval(() => {
+        const current = moment().format('YYYY-MM-DD');
+        if (current !== today) today = current;
+    }, 60_000);
+    onDestroy(() => window.clearInterval(dayTimer));
 
-    $: if(taskList) {
-        // Reset counts object to start fresh on each reactive update
-        counts = {
+    $: urgentWithinDays = $SettingStore.displaySettings.urgentWithinDays;
+    $: categorized = categorize(taskList ?? [], urgentWithinDays, today);
+    $: counts = countQuadrants(categorized);
+
+    // `_day` is only the reactive dependency above; `now` is read fresh
+    function categorize(tasks: PositionedObsidianTask[], withinDays: number, _day: string) {
+        const now = moment();
+        return tasks.map((task) => ({ task, quadrant: matrixQuadrant(task, now, withinDays) }));
+    }
+
+    function countQuadrants(items: { task: PositionedObsidianTask; quadrant: MatrixQuadrant }[]) {
+        const result = {
             do: { count: 0, completedTasks: 0 },
             plan: { count: 0, completedTasks: 0 },
             delegate: { count: 0, completedTasks: 0 },
             delete: { count: 0, completedTasks: 0 }
         };
-
-        counts = taskList.reduce((acc, task) => {
-            const category = categorizeTasks(task);
-            acc[category].count += 1;
-            if (task.completed) {
-                acc[category].completedTasks += 1;
-            }
-            return acc;
-        }, counts);
-    }
-
-    function categorizeTasks(task: PositionedObsidianTask): string {
-        // spec scale (docs/format-spec.md): 1=highest, 2=high, 3=medium, 4=low/default
-        const important = (task.priority ?? 4) <= 2;
-        if (important && task.due) {
-            return "do"; // important-urgent
-        } else if (important && !task.due) {
-            return "plan"; // important-not-urgent
-        } else if (!important && task.due) {
-            return "delegate"; // not-important-urgent
-        } else {
-            return "delete"; // not-important-not-urgent
+        for (const { task, quadrant } of items) {
+            result[quadrant].count += 1;
+            if (task.completed) result[quadrant].completedTasks += 1;
         }
+        return result;
     }
 </script>
 
@@ -56,8 +56,8 @@
             </div>
             <div class="task-list">
                 <ul class="contain-task-list has-list-bullet">
-                {#each taskList as taskItem}
-                    {#if categorizeTasks(taskItem) === "do"}
+                {#each categorized as { task: taskItem, quadrant }}
+                    {#if quadrant === "do"}
                     <StaticTaskItem {taskItem} {plugin} compact={true} on:completionChange />
                     {/if}
                 {/each}
@@ -71,8 +71,8 @@
             </div>
             <div class="task-list">
                 <ul class="contain-task-list has-list-bullet">
-                {#each taskList as taskItem}
-                    {#if categorizeTasks(taskItem) === "plan"}
+                {#each categorized as { task: taskItem, quadrant }}
+                    {#if quadrant === "plan"}
                     <StaticTaskItem {taskItem} {plugin} compact={true} on:completionChange />
                     {/if}
                 {/each}
@@ -86,8 +86,8 @@
             </div>
             <div class="task-list">
                 <ul class="contain-task-list has-list-bullet">
-                {#each taskList as taskItem}
-                    {#if categorizeTasks(taskItem) === "delegate"}
+                {#each categorized as { task: taskItem, quadrant }}
+                    {#if quadrant === "delegate"}
                     <StaticTaskItem {taskItem} {plugin} compact={true} on:completionChange />
                     {/if}
                 {/each}
@@ -101,8 +101,8 @@
             </div>
             <div class="task-list">
                 <ul class="contain-task-list has-list-bullet">
-                {#each taskList as taskItem}
-                    {#if categorizeTasks(taskItem) === "delete"}
+                {#each categorized as { task: taskItem, quadrant }}
+                    {#if quadrant === "delete"}
                     <StaticTaskItem {taskItem} {plugin} compact={true} on:completionChange />
                     {/if}
                 {/each}

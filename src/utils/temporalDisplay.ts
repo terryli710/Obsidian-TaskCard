@@ -17,7 +17,7 @@ export interface TemporalPresentation {
   tooltip: string;
 }
 
-function localMoment(value: ScheduleDate): Moment {
+export function localMoment(value: ScheduleDate): Moment {
   return value.time
     ? moment(`${value.date}T${value.time}`, 'YYYY-MM-DDTHH:mm', true)
     : moment(value.date, 'YYYY-MM-DD', true);

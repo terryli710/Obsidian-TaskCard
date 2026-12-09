@@ -1,5 +1,5 @@
 import { writable } from 'svelte/store';
-import { App } from 'obsidian';
+import { App, Notice } from 'obsidian';
 import { ObsidianTaskSyncManager } from '../src/taskModule/taskSyncManager';
 import { ObsidianTask } from '../src/taskModule/task';
 import { TaskFormatter } from '../src/taskModule/taskFormatter';
@@ -7,6 +7,7 @@ import { TaskParser } from '../src/taskModule/taskParser';
 import { ProjectModule } from '../src/taskModule/project';
 import { FileOperator } from '../src/renderer/fileOperator';
 import { logger } from '../src/utils/log';
+import { UnsafeTaskLineEdit } from '../src/taskModule/taskLinePatch';
 
 /**
  * ObsidianTaskSyncManager write-back tests.
@@ -254,6 +255,110 @@ describe('ObsidianTaskSyncManager', () => {
       await manager.deleteTask();
       expect(vault.__getContent(FILE_PATH)).toBe(changed);
       expect(plugin.externalAPIManager.deleteTask).not.toHaveBeenCalled();
+    });
+
+    describe('duplicate persisted ID in one file', () => {
+      const mine = '- [ ] Alpha task #TaskCard ^tc-alpha1';
+      const other = '- [ ] Alpha copy #TaskCard ^tc-alpha1';
+      // lines: 0 heading, 1 '', 2 other copy, 3 '', 4 mine
+      const dupFile = (lines = ['# Projects', '', other, '', mine]) => lines.join('\n');
+      const dupManager = (snapshot: string | undefined, start: number) => {
+        const task = new ObsidianTask({ id: 'tc-alpha1', content: 'Alpha task' });
+        if (snapshot !== undefined) task.metadata = { ...task.metadata, sourceMarkdown: snapshot };
+        const { manager } = makeManager(task, start - SECTION_START, start - SECTION_START + 1);
+        (manager as any).sourceMarkdown = snapshot ?? null;
+        return manager;
+      };
+      beforeEach(() => {
+        plugin.taskFormatter = { taskToMarkdown: () => '- [x] Alpha task #TaskCard ^tc-alpha1' };
+      });
+
+      it('resolves the cached copy when it alone equals the snapshot', async () => {
+        vault.__setFile(FILE_PATH, dupFile());
+        await expect(dupManager(mine, 4).resolveDocLineStartEnd()).resolves.toEqual([4, 5]);
+      });
+
+      it('writes only to that copy and skips provider calls and mapping changes', async () => {
+        vault.__setFile(FILE_PATH, dupFile());
+        await dupManager(mine, 4).updateObsidianTaskAttribute('completed', true);
+        expect(vault.__getContent(FILE_PATH)).toBe(dupFile().replace(mine, '- [x] Alpha task #TaskCard ^tc-alpha1'));
+        expect(plugin.externalAPIManager.updateTask).not.toHaveBeenCalled();
+        expect(plugin.storeSyncMappings).not.toHaveBeenCalled();
+      });
+
+      it('deleting a copy skips provider deletion and mapping removal', async () => {
+        vault.__setFile(FILE_PATH, dupFile());
+        await dupManager(mine, 4).deleteTask();
+        expect(vault.__getContent(FILE_PATH)).not.toContain(mine);
+        expect(plugin.externalAPIManager.deleteTask).not.toHaveBeenCalled();
+        expect(plugin.removeSyncMappings).not.toHaveBeenCalled();
+      });
+
+      it('an edit the formatter refuses as unsafe rolls back with its own notice and writes nothing', async () => {
+        vault.__setFile(FILE_PATH, dupFile(['# Projects', '', mine]));
+        plugin.taskFormatter = { taskToMarkdown: () => { throw new UnsafeTaskLineEdit('- [x] damaged'); } };
+        const manager = dupManager(mine, 2);
+        await manager.updateObsidianTaskAttribute('completed', true);
+        expect(vault.__getContent(FILE_PATH)).toBe(dupFile(['# Projects', '', mine]));
+        expect(manager.obsidianTask.completed).toBe(false);
+        expect(String((Notice as any).__notices.at(-1))).toContain('fields nested inside other fields');
+      });
+
+      it('still syncs when the ID is unique', async () => {
+        vault.__setFile(FILE_PATH, dupFile(['# Projects', '', mine]));
+        await dupManager(mine, 2).updateObsidianTaskAttribute('completed', true);
+        expect(plugin.externalAPIManager.updateTask).toHaveBeenCalled();
+      });
+
+      it('refuses when the cached line differs from the snapshot or is not a copy', async () => {
+        vault.__setFile(FILE_PATH, dupFile());
+        await expect(dupManager(mine, 2).resolveDocLineStartEnd()).resolves.toBeNull();
+        await expect(dupManager(mine, 3).resolveDocLineStartEnd()).resolves.toBeNull();
+      });
+
+      it('refuses identical copies, so a stale cached line cannot pick the wrong one', async () => {
+        // the card cached the first copy below a heading; the heading was
+        // deleted, so the second identical copy now sits on that line
+        vault.__setFile(FILE_PATH, [mine, mine].join('\n'));
+        await expect(dupManager(mine, 1).resolveDocLineStartEnd()).resolves.toBeNull();
+        await expect(dupManager(mine, 0).resolveDocLineStartEnd()).resolves.toBeNull();
+      });
+
+      it('refuses without a snapshot', async () => {
+        vault.__setFile(FILE_PATH, dupFile());
+        await expect(dupManager(undefined, 4).resolveDocLineStartEnd()).resolves.toBeNull();
+      });
+    });
+
+    describe('identical id-less blocks', () => {
+      const block = '- [ ] Twin #TaskCard\n    - same desc';
+      const lines = ['# H', ...block.split('\n'), '', ...block.split('\n')];
+      const twinManager = (start: number, snapshot = block) => {
+        const task = new ObsidianTask({ id: 'ephemeral-twin', content: 'Twin' });
+        task.metadata = { ...task.metadata, sourceMarkdown: snapshot };
+        const { manager } = makeManager(task, start - SECTION_START, start - SECTION_START + 2);
+        (manager as any).sourceMarkdown = snapshot;
+        return manager;
+      };
+      beforeEach(() => {
+        plugin.taskFormatter = { taskToMarkdown: () => '- [x] Twin #TaskCard\n    - same desc' };
+      });
+
+      it('writes at the cached line and leaves the other identical copy untouched', async () => {
+        vault.__setFile(FILE_PATH, lines.join('\n'));
+        await twinManager(4).updateObsidianTaskAttribute('completed', true);
+        const out = vault.__getContent(FILE_PATH).split('\n');
+        expect(out.slice(1, 3)).toEqual(block.split('\n'));
+        expect(out[4]).toBe('- [x] Twin #TaskCard');
+      });
+
+      it('refuses when the block at the cached line no longer equals the snapshot', async () => {
+        const changed = [...lines];
+        changed[5] = '    - edited desc';
+        vault.__setFile(FILE_PATH, changed.join('\n'));
+        await expect(twinManager(4).resolveDocLineStartEnd()).resolves.toBeNull();
+        await expect(twinManager(1).resolveDocLineStartEnd()).resolves.toEqual([1, 3]);
+      });
     });
 
     it('keeps both simultaneous completions on different tasks', async () => {
@@ -876,7 +981,7 @@ describe('TaskParser.determineDescriptionLineNumber (description line-span count
     ).toBe(2);
   });
 
-  it('stops at a blank line', () => {
+  it('keeps a blank line that is followed by more description', () => {
     expect(
       parser.determineDescriptionLineNumber([
         '- [ ] task line',
@@ -884,7 +989,7 @@ describe('TaskParser.determineDescriptionLineNumber (description line-span count
         '',
         '    after the gap'
       ])
-    ).toBe(1);
+    ).toBe(3);
   });
 
   it('stops at a following task with the same indentation', () => {

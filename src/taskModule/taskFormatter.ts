@@ -9,8 +9,13 @@ import {
   formatScheduleValue,
   isV2TaskId,
   mintTaskId,
+  normalizeFieldKey,
   priorityNumberToWord
 } from './fieldSyntax';
+import {
+  canonicalFieldValues, captureSourceLineState, lineStateMatches, patchTaskLine, UnsafeTaskLineEdit
+} from './taskLinePatch';
+import type { SourceLineState } from './taskLinePatch';
 
 /**
  * Writes the TaskCard v2 on-disk format (docs/format-spec.md):
@@ -24,6 +29,12 @@ import {
 export class TaskFormatter {
   indicatorTag: string;
   writeCompletionDate: boolean;
+  /**
+   * How the parser reads a single task line (set by the plugin). When set,
+   * every line patched in place is re-parsed and must show exactly the
+   * intended task, or taskToLine throws UnsafeTaskLineEdit.
+   */
+  lineStateOf: ((line: string) => SourceLineState | undefined) | null = null;
 
   constructor(settingsStore: typeof SettingStore) {
     // Subscribe to the settings store
@@ -71,9 +82,55 @@ export class TaskFormatter {
     const labelMarkdown = task.labels.join(' ');
     const indicatorMarkdown = task.labels.some((label) => hasIndicatorTag(label, this.indicatorTag))
       ? '' : ` #${this.indicatorTag}`;
-    let line = `${task.content} ${labelMarkdown}${indicatorMarkdown}`;
-    const protectedContent = protectMarkdownSyntax(line);
-    line = protectedContent.restore(protectedContent.text.replace(/\s+/g, ' ').trimEnd());
+    const canonicalText = (): string => {
+      const text = `${task.content} ${labelMarkdown}${indicatorMarkdown}`;
+      const protectedContent = protectMarkdownSyntax(text);
+      return protectedContent.restore(protectedContent.text.replace(/\s+/g, ' ').trimEnd());
+    };
+    const idSuffix = isV2TaskId(task.id) || task.metadata?.sourceBlockId === task.id
+      ? ` ^${task.id}` : '';
+
+    // An existing field-style line is patched in place so nothing TaskCard
+    // cannot represent is lost; other lines fall through to the canonical writer.
+    const sourceLineState = task.metadata?.sourceLineState;
+    const sourceMarkdown = task.metadata?.sourceMarkdown;
+    if (sourceLineState && typeof sourceMarkdown === 'string') {
+      const sourceLine = sourceMarkdown.split('\n', 1)[0];
+      const patched = patchTaskLine(sourceLine, task, sourceLineState, {
+        writeCompletionDate: this.writeCompletionDate,
+        idSuffix,
+        status,
+        canonicalText
+      });
+      if (patched !== null) {
+        if (this.lineStateOf) {
+          const readLine = (line: string) => {
+            try {
+              return this.lineStateOf(line);
+            } catch {
+              return undefined;
+            }
+          };
+          const intended = captureSourceLineState(task);
+          // A field the edit did not change keeps its text (for example
+          // `[due:: tomorrow]`), so it must read as the source line reads it
+          // now, which can differ from when the card was opened.
+          const sourceNow = readLine(sourceLine);
+          if (sourceNow) {
+            for (const key of Object.keys(intended.fields) as Array<keyof typeof intended.fields>) {
+              if (intended.fields[key] === sourceLineState.fields[key]) intended.fields[key] = sourceNow.fields[key];
+            }
+          }
+          // With completion dates off, the completion field is left exactly
+          // as written, so its parsed value follows the checkbox, not the edit.
+          const ignored = this.writeCompletionDate ? [] : ['completion' as const];
+          if (!lineStateMatches(readLine(patched), intended, ignored)) throw new UnsafeTaskLineEdit(patched);
+        }
+        return patched;
+      }
+    }
+
+    let line = canonicalText();
 
     const fields: string[] = [];
 
@@ -102,7 +159,14 @@ export class TaskFormatter {
       fields.push(formatInlineField('completion', task.completionDate));
     }
 
+    // a foreign field that is really a known key is replaced, not duplicated,
+    // when the canonical writer writes a value for that key
+    const written = canonicalFieldValues(task);
+    if (!this.writeCompletionDate) written.completion = null;
     for (const foreignField of task.metadata?.foreignFields ?? []) {
+      const key = foreignField.match(/^[[(]([A-Za-z][A-Za-z0-9_-]*)::/)?.[1];
+      const known = key ? normalizeFieldKey(key) : null;
+      if (known && written[known] !== null) continue;
       fields.push(foreignField);
     }
 
@@ -110,8 +174,6 @@ export class TaskFormatter {
       line += ' ' + fields.join(' ');
     }
 
-    const idSuffix = isV2TaskId(task.id) || task.metadata?.sourceBlockId === task.id
-      ? ` ^${task.id}` : '';
     return `${taskPrefix}${line.trimStart()}${idSuffix}`;
   }
 

@@ -67,7 +67,7 @@ export class TaskStore {
   }
 
   getModeByKey(key: string): TaskDisplayMode | null {
-    let mode = null;
+    let mode: TaskDisplayMode | null = null;
     this.taskModes.subscribe((modes) => {
       mode = modes[key] || null;
     })();
@@ -103,7 +103,7 @@ export class TaskStore {
 
   // Get All Modes
   getAllModes(): { [key: string]: TaskDisplayMode } {
-    let modes;
+    let modes: { [key: string]: TaskDisplayMode };
     this.taskModes.subscribe((currentModes) => {
       modes = { ...currentModes };
     })();

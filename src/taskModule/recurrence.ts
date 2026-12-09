@@ -4,10 +4,11 @@ import { ObsidianTask, ScheduleDate } from './task';
 import { extractBlockId, findInlineFieldSpans, isV2TaskId, mintTaskId, hasTaskIdentity } from './fieldSyntax';
 import type TaskCardPlugin from '..';
 import { logger } from '../utils/log';
-import { countTaskDescriptionLines, parseTaskLine } from '../utils/taskLine';
+import { countTaskDescriptionLines, parseTaskLine, pickDuplicateIdentityMatch } from '../utils/taskLine';
 import { FileWriteConflict } from '../renderer/fileOperator';
 import { markdownSourceContext } from '../utils/markdownSourceContext';
 import { protectMarkdownSyntax } from '../utils/markdownSyntax';
+import { canonicalFieldValues } from './taskLinePatch';
 
 /**
  * Recurrence support. Rules use the Tasks-plugin grammar (rrule natural
@@ -148,7 +149,7 @@ export function advanceRecurringTask(task: ObsidianTask): ObsidianTask | null {
 function legacyMetadataSpans(line: string) {
   return [...line.matchAll(/<span(?: class="[^"]+")? style="display:none">\{.*?\}<\/span>/g)]
     .filter(match => {
-      const offset = match.index!;
+      const offset = match.index;
       // Ignore the span's own HTML delimiters when asking whether an outer
       // code/link/comment range protects it. Keep their original geometry.
       const surrounding = line.slice(0, offset) + ' '.repeat(match[0].length) + line.slice(offset + match[0].length);
@@ -162,16 +163,66 @@ function legacyMetadataSpans(line: string) {
 export function stripRecurrenceFromLine(line: string): string {
   const fields = findInlineFieldSpans(line).filter(field => field.canonicalKey === 'repeat');
   const bodyOffset = parseTaskLine(line)?.bodyOffset ?? 0;
-  for (const field of fields.reverse()) {
-    let from = field.from;
+  // Spans can nest or overlap (`(repeat:: [repeat:: every day])`). Remove the
+  // union of their ranges once, so no removal uses offsets an earlier one moved.
+  const ranges: Array<{ from: number; to: number }> = [];
+  for (const field of [...fields].sort((a, b) => a.from - b.from)) {
+    const last = ranges[ranges.length - 1];
+    if (last && field.from < last.to) last.to = Math.max(last.to, field.to);
+    else ranges.push({ from: field.from, to: field.to });
+  }
+  for (const range of ranges.reverse()) {
+    let from = range.from;
     while (from > bodyOffset && /[ \t]/.test(line[from - 1])) from--;
-    line = line.slice(0, from) + line.slice(field.to);
+    line = line.slice(0, from) + line.slice(range.to);
   }
   for (const span of legacyMetadataSpans(line).reverse()) {
     const replacement = span[0].replace(/"recurrence":"(?:[^"\\]|\\.)*"/, '"recurrence":null');
-    line = line.slice(0, span.index!) + replacement + line.slice(span.index! + span[0].length);
+    line = line.slice(0, span.index) + replacement + line.slice(span.index + span[0].length);
   }
   return line;
+}
+
+/**
+ * The completed copy of a recurring task line: checked, with its repeat rule
+ * removed. When a repeat field is tangled with other fields (nested in one,
+ * or holding one), removing it could change or delete them; the line is then
+ * only checked and keeps its rule, so nothing but the status changes.
+ */
+export function completedRecurringLine(
+  parse: (markdown: string) => ObsidianTask | null | undefined,
+  line: string
+): string {
+  const prefix = parseTaskLine(line);
+  if (!prefix) return line;
+  const checked = line.slice(0, prefix.statusOffset) + 'x' + line.slice(prefix.statusOffset + 1);
+  const read = (markdown: string) => {
+    try {
+      return parse(markdown) ?? null;
+    } catch {
+      return null;
+    }
+  };
+  // Tasks-emoji (`🔁 every week`) and `%%*recurrence: ...*%%` rules stay on
+  // the completed copy: their text cannot be removed by position without
+  // risking identical text inside other legacy values.
+  const stripped = stripRecurrenceFromLine(checked);
+  if (stripped === checked) return stripped;
+  const before = read(checked);
+  const after = read(stripped);
+  if (!before || !after) return checked;
+  const expected = canonicalFieldValues(before);
+  expected.repeat = null;
+  const actual = canonicalFieldValues(after);
+  const text = (task: ObsidianTask) => task.content.replace(/\s+/g, ' ').trim();
+  const labels = (task: ObsidianTask) => [...(task.labels ?? [])].sort().join('\n');
+  const foreign = (task: ObsidianTask) => [...(task.metadata?.foreignFields ?? [])].sort().join('\n');
+  // Everything the parser reads must survive, not only the fields TaskCard
+  // writes: a legacy description or a foreign field can hold rule-like text.
+  const same = (Object.keys(expected) as Array<keyof typeof expected>).every((key) => expected[key] === actual[key]) &&
+    text(before) === text(after) && labels(before) === labels(after) &&
+    (before.description ?? '') === (after.description ?? '') && foreign(before) === foreign(after);
+  return same ? stripped : checked;
 }
 
 interface RecurringTaskSource {
@@ -184,7 +235,8 @@ interface RecurringTaskSource {
  * cannot become unambiguous merely because one copy has changed its text.
  */
 function resolveRecurringTaskSpan(
-  lines: string[], source: RecurringTaskSource, expectedSource?: string
+  lines: string[], source: RecurringTaskSource, expectedSource?: string,
+  cachedStart?: number | null
 ): [number, number] | null {
   const context = markdownSourceContext(lines);
   const candidates = [...context.taskLines];
@@ -199,8 +251,13 @@ function resolveRecurringTaskSpan(
     : source.legacyId
       ? hasTaskIdentity(lines[index], source.legacyId)
       : source.snapshot !== null && textAt(index) === source.snapshot);
-  if (matches.length !== 1) return null;
-  const start = matches[0];
+  const byIdentity = Boolean(source.blockId || source.legacyId);
+  const start = byIdentity
+    ? pickDuplicateIdentityMatch(matches, cachedStart, source.snapshot, textAt)
+    : matches.length === 1 ? matches[0]
+    // every match equals the full snapshot: the cached position disambiguates
+    : cachedStart != null && matches.includes(cachedStart) ? cachedStart : null;
+  if (start === null) return null;
   const span = blockAt(start);
   for (let index = span[0]; index < span[1]; index++) {
     if (context.unsafeRewriteLines.has(index)) return null;
@@ -224,7 +281,7 @@ export async function completeRecurringTaskInFile(
   plugin: TaskCardPlugin,
   task: ObsidianTask,
   filePath: string,
-  _lineStart: number
+  lineStart: number
 ): Promise<boolean> {
   if (!parseRecurrenceRule(task.recurrence)) return false;
   const lines = await plugin.fileOperator.getFileLines(filePath);
@@ -237,7 +294,7 @@ export async function completeRecurringTaskInFile(
     legacyId: snapshot === null || hasTaskIdentity(snapshot.split('\n')[0], task.id) ? task.id : '',
     snapshot
   };
-  const span = resolveRecurringTaskSpan(lines, source);
+  const span = resolveRecurringTaskSpan(lines, source, undefined, lineStart);
   if (!span) throw new FileWriteConflict('The recurring task source changed or could not be located uniquely.');
   const original = lines.slice(span[0], span[1]);
   const expectedSource = original.join('\n');
@@ -246,7 +303,7 @@ export async function completeRecurringTaskInFile(
   if (!prefix) throw new FileWriteConflict('The recurring task source is no longer a task.');
   const nextTask = advanceRecurringTask(task);
   if (!nextTask) return false;
-  const completedLine = stripRecurrenceFromLine(line.slice(0, prefix.statusOffset) + 'x' + line.slice(prefix.statusOffset + 1));
+  const completedLine = completedRecurringLine((markdown) => plugin.taskParser.parseAnyTaskMarkdown(markdown), line);
   const uncheckedPrefix = prefix.prefix.slice(0, prefix.statusOffset) + ' ' + prefix.prefix.slice(prefix.statusOffset + 1);
   nextTask.metadata = {
     ...nextTask.metadata,
@@ -270,7 +327,7 @@ export async function completeRecurringTaskInFile(
     undefined,
     {
       source: expectedSource,
-      resolveSpan: latest => resolveRecurringTaskSpan(latest, source, expectedSource)
+      resolveSpan: latest => resolveRecurringTaskSpan(latest, source, expectedSource, lineStart)
     }
   );
   return true;

@@ -11,8 +11,10 @@ import {
   advanceRecurringTask,
   resetDescriptionCheckboxes,
   stripRecurrenceFromLine,
-  completeRecurringTaskInFile
+  completeRecurringTaskInFile,
+  completedRecurringLine
 } from '../src/taskModule/recurrence';
+import { ProjectModule as ProjectModuleForCompletion } from '../src/taskModule/project';
 import { logger } from '../src/utils/log';
 
 describe('recurrence module', () => {
@@ -225,6 +227,18 @@ describe('recurrence in parser and formatter', () => {
 });
 
 describe('stripRecurrenceFromLine', () => {
+  it('removes nested repeat fields once, keeping the text around them', () => {
+    expect(stripRecurrenceFromLine(
+      '- [x] A (repeat:: [repeat:: every day]) keep this text #TaskCard ^tc-abc123'
+    )).toBe('- [x] A keep this text #TaskCard ^tc-abc123');
+  });
+
+  it('ends a nested repeat field at its real closing delimiter when its value holds escapes', () => {
+    expect(stripRecurrenceFromLine(
+      '- [x] A (repeat:: [repeat:: every day \\!\\!\\!\\!\\!]) keep this text #TaskCard ^tc-abc123'
+    )).toBe('- [x] A keep this text #TaskCard ^tc-abc123');
+  });
+
   it('removes a v2 [repeat:: ...] inline field', () => {
     expect(
       stripRecurrenceFromLine(
@@ -303,6 +317,8 @@ describe('completeRecurringTaskInFile (query-block completion path)', () => {
     plugin = { app };
     plugin.fileOperator = new FileOperator(plugin, app);
     plugin.taskFormatter = formatter;
+    // as in the plugin: completion checks the stripped copy by re-parsing it
+    plugin.taskParser = new TaskParser(settingsStore as any, new ProjectModule());
   });
 
   const makeTask = () =>
@@ -334,6 +350,18 @@ describe('completeRecurringTaskInFile (query-block completion path)', () => {
       expect(lines[1]).not.toContain('^tc-source');
     }
   );
+
+  it('leaves indented code after a blank line untouched', async () => {
+    const source = '- [ ] T #TaskCard [repeat:: every day] ^tc-parent';
+    const code = ['', '      - [x] sample'];
+    const task = sourceTask(source, 'tc-parent');
+    vault.__setFile(FILE_PATH, [source, ...code].join('\n'));
+    await completeRecurringTaskInFile(plugin, task, FILE_PATH, 0);
+    const lines = vault.__getContent(FILE_PATH).split('\n');
+    expect(lines).toHaveLength(4);
+    expect(lines.slice(-2)).toEqual(code);
+    expect(lines[1]).toMatch(/^- \[ \] /);
+  });
 
   it('keeps the original description with the completed task and inserts reset descendants after it', async () => {
     const source = ['+ [ ] Water the plants #TaskCard [repeat:: every week] ^tc-source',
@@ -400,6 +428,68 @@ describe('completeRecurringTaskInFile (query-block completion path)', () => {
     expect(lines[5]).toBe('tail');
   });
 
+  describe('identical id-less blocks', () => {
+    const block = '- [ ] Water the plants #TaskCard [repeat:: every week]';
+    const idlessTask = () => sourceTask(block, 'ephemeral');
+
+    it('completes the second identical block via its cached position and inserts the next one after it', async () => {
+      vault.__setFile(FILE_PATH, [block, 'between', block].join('\n'));
+      await expect(completeRecurringTaskInFile(plugin, idlessTask(), FILE_PATH, 2)).resolves.toBe(true);
+      const lines = vault.__getContent(FILE_PATH).split('\n');
+      expect(lines[0]).toBe(block);
+      expect(lines[2]).toMatch(/^- \[x\] Water the plants/);
+      expect(lines[2]).not.toContain('repeat::');
+      expect(lines[3]).toMatch(/^- \[ \] Water the plants/);
+      expect(lines).toHaveLength(4);
+    });
+
+    it('refuses a cached position that is not one of the matches', async () => {
+      const content = [block, 'between', block].join('\n');
+      vault.__setFile(FILE_PATH, content);
+      await expect(completeRecurringTaskInFile(plugin, idlessTask(), FILE_PATH, 1)).rejects.toThrow();
+      expect(vault.__getContent(FILE_PATH)).toBe(content);
+    });
+  });
+
+  describe('duplicate persisted ID', () => {
+    const source = '- [ ] Water the plants #TaskCard [repeat:: every week] ^tc-source';
+    const edited = source.replace('Water the plants', 'Edited copy');
+
+    it('completes the copy at the cached line when it equals the snapshot', async () => {
+      vault.__setFile(FILE_PATH, [edited, 'between', source].join('\n'));
+      await expect(completeRecurringTaskInFile(plugin, sourceTask(source), FILE_PATH, 2)).resolves.toBe(true);
+      const lines = vault.__getContent(FILE_PATH).split('\n');
+      expect(lines[0]).toBe(edited);
+      expect(lines[2]).toMatch(/^- \[x\] Water the plants/);
+      expect(lines).toHaveLength(4);
+    });
+
+    it('refuses when the cached copy differs from the snapshot or the line is not a copy', async () => {
+      const content = [source, 'between', edited].join('\n');
+      vault.__setFile(FILE_PATH, content);
+      await expect(completeRecurringTaskInFile(plugin, sourceTask(source), FILE_PATH, 2)).rejects.toThrow();
+      await expect(completeRecurringTaskInFile(plugin, sourceTask(source), FILE_PATH, 1)).rejects.toThrow();
+      expect(vault.__getContent(FILE_PATH)).toBe(content);
+    });
+
+    it('refuses identical copies, so a stale cached line cannot pick the wrong one', async () => {
+      // the first copy was cached on line 1 below a heading that was deleted
+      const content = [source, source].join('\n');
+      vault.__setFile(FILE_PATH, content);
+      await expect(completeRecurringTaskInFile(plugin, sourceTask(source), FILE_PATH, 1)).rejects.toThrow();
+      expect(vault.__getContent(FILE_PATH)).toBe(content);
+    });
+
+    it('refuses without a snapshot', async () => {
+      const content = [source, source].join('\n');
+      vault.__setFile(FILE_PATH, content);
+      const task = sourceTask(source);
+      task.metadata.sourceMarkdown = undefined;
+      await expect(completeRecurringTaskInFile(plugin, task, FILE_PATH, 1)).rejects.toThrow();
+      expect(vault.__getContent(FILE_PATH)).toBe(content);
+    });
+  });
+
   it.each(['title', 'description', 'description extent', 'duplicate identity'])(
     'rejects a concurrent %s edit without changing the external source', async change => {
       const source = '- [ ] Water the plants #TaskCard [repeat:: every week] ^tc-source\n    - [x] fill the can';
@@ -433,9 +523,11 @@ describe('completeRecurringTaskInFile (query-block completion path)', () => {
   it.each(['changed', 'duplicate'])(
     'refuses an ID-less %s source snapshot', async scenario => {
       const source = '- [ ] Water the plants #TaskCard [repeat:: every week]';
-      const current = scenario === 'changed' ? source.replace('Water the plants', 'Different') : source + '\n' + source;
+      // identical copies refuse unless the cached line is one of them (see
+      // 'identical id-less blocks'); here the cached line sits on a separator
+      const current = scenario === 'changed' ? source.replace('Water the plants', 'Different') : source + '\nbetween\n' + source;
       vault.__setFile(FILE_PATH, current);
-      await expect(completeRecurringTaskInFile(plugin, sourceTask(source, 'ephemeral-uuid'), FILE_PATH, 0)).rejects.toThrow();
+      await expect(completeRecurringTaskInFile(plugin, sourceTask(source, 'ephemeral-uuid'), FILE_PATH, 1)).rejects.toThrow();
       expect(vault.__getContent(FILE_PATH)).toBe(current);
     }
   );
@@ -515,7 +607,8 @@ describe('completeRecurringTaskInFile (query-block completion path)', () => {
     const current = source + '\n' + source.replace('Water the plants', 'Different title');
     const task = sourceTask(source, 'legacy-source');
     vault.__setFile(FILE_PATH, current);
-    await expect(completeRecurringTaskInFile(plugin, task, FILE_PATH, 0)).rejects.toThrow();
+    // the cached line holds the changed copy, whose text differs from the snapshot
+    await expect(completeRecurringTaskInFile(plugin, task, FILE_PATH, 1)).rejects.toThrow();
     expect(vault.__getContent(FILE_PATH)).toBe(current);
   });
 
@@ -571,5 +664,54 @@ describe('completeRecurringTaskInFile (query-block completion path)', () => {
     expect(handled).toBe(false);
     // file untouched — no duplicate, no completion
     expect(vault.__getContent(FILE_PATH)).toBe(line);
+  });
+});
+
+// Review round 6 (night of 26.12.02): a repeat field tangled with other
+// fields must never take them with it from the completed copy.
+describe('completedRecurringLine', () => {
+  const store = writable({
+    parsingSettings: { indicatorTag: 'TaskCard', markdownStartingNotation: '%%*', markdownEndingNotation: '*%%', markdownSuffix: ' .' },
+    displaySettings: { defaultMode: 'single-line', upcomingMinutes: 15, queryDisplayMode: 'line', styleMetadataInLivePreview: true }
+  });
+  const parser = new TaskParser(store as any, new ProjectModuleForCompletion());
+  const parse = (markdown: string) => parser.parseAnyTaskMarkdown(markdown);
+
+  it('checks the line and removes an ordinary repeat field', () => {
+    expect(completedRecurringLine(parse, '- [ ] Water #TaskCard [repeat:: every day] [due:: 2026-12-02] ^tc-abc123'))
+      .toBe('- [x] Water #TaskCard [due:: 2026-12-02] ^tc-abc123');
+  });
+
+  it('removes nested repeat fields when nothing else is affected', () => {
+    expect(completedRecurringLine(parse, '- [ ] A (repeat:: [repeat:: every day]) keep this text #TaskCard ^tc-abc123'))
+      .toBe('- [x] A keep this text #TaskCard ^tc-abc123');
+  });
+
+  it.each([
+    '- [ ] Water #TaskCard \u{1F501} every week',
+    '- [ ] Water #TaskCard %%*recurrence: every week*%%',
+    '- [ ] Water #TaskCard %%*metadata: {"reminderLabel":"Say \u{1F501} every week aloud"}*%% %%*recurrence: every week*%% ^tc-abc123'
+  ])('only checks a line whose rule is not an inline field: %s', (line) => {
+    expect(completedRecurringLine(parse, line)).toBe(line.replace('- [ ]', '- [x]'));
+  });
+
+  it('never takes rule-like text out of a legacy description', () => {
+    const line = '- [ ] Water #TaskCard %%*description: Say \u{1F501} every week aloud*%% %%*recurrence: every week*%%';
+    const out = completedRecurringLine(parse, line);
+    expect(parse(out).description).toBe(parse(line).description);
+    expect(out.startsWith('- [x] ')).toBe(true);
+  });
+
+  it('leaves a rule-like text inside code alone and only checks the line', () => {
+    const line = '- [ ] Water `\u{1F501} every week` #TaskCard [repeat:: every week]';
+    expect(completedRecurringLine(parse, line)).toBe('- [x] Water `\u{1F501} every week` #TaskCard');
+  });
+
+  it.each([
+    ['a repeat field inside another field', '- [ ] A (project:: before[repeat:: every day]after) keep this text #TaskCard ^tc-abc123'],
+    ['a repeat field holding another field', '- [ ] A (repeat:: every day [project:: Work]) keep this text #TaskCard ^tc-abc123']
+  ])('only checks %s, keeping every other field', (_name, line) => {
+    const out = completedRecurringLine(parse, line);
+    expect(out).toBe(line.replace('- [ ]', '- [x]'));
   });
 });

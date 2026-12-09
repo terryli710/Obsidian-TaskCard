@@ -385,9 +385,11 @@ body .is-flashing {
 
 /* Card checkboxes follow their text size, including smaller subtasks. Keep
    --checkbox-size in sync so the theme's checkmark uses the same geometry
-   as the input instead of a 15px marker inside a hardcoded 20px box (#14). */
+   as the input instead of a 15px marker inside a hardcoded 20px box (#14).
+   Subtask checkboxes scale with the 0.85em subtask text (#5); the repeated
+   classes outrank theme rules that size task checkboxes with !important. */
 li.obsidian-taskcard input[type='checkbox'].task-card-checkbox,
-.task-card-description input[type='checkbox'].task-list-item-checkbox {
+.task-card-description.task-card-description input[type='checkbox'].task-list-item-checkbox.task-list-item-checkbox {
   --checkbox-size: max(12px, 1em) !important;
   font-size: inherit !important;
   width: var(--checkbox-size) !important;

@@ -203,8 +203,8 @@
            the first subtask row and any wrapped continuation flow around it.
            One subtask line tall so it centers on that row. */
         float: right;
-        height: calc(var(--line-height-tight) * var(--font-smallest));
-        margin: calc(0.1 * var(--font-smallest)) 0 0 8px;
+        height: calc(var(--line-height-tight) * 0.85em);
+        margin: 0.085em 0 0 8px;
     }
 
     .task-card-progress-track {
@@ -241,7 +241,11 @@
     .task-card-description {
         /* grid-column: 2;
         grid-row: 2; */
-        font-size: var(--font-smallest);
+        /* Subtasks and description lines are 0.85 of the card text (issue
+           #5), owned by the plugin rather than the theme's --font-smallest
+           (Typewriter sets 0.625em, which made subtasks ~9px). The subtask
+           checkbox follows this size (styles.css). */
+        font-size: 0.85em;
         line-height: var(--line-height-tight);
         color: var(--text-faint);
         border-radius: var(--radius-s);
@@ -249,9 +253,8 @@
         /* the title text has no left inset (styles.css), so the list starts at
            the column edge; the hover fill keeps 0.22em via an equal negative
            margin */
-        margin: 0 0 0 calc(-0.22 * var(--font-smallest));
-        padding: calc(0.1 * var(--font-smallest)) 0 calc(0.1 * var(--font-smallest))
-            calc(0.22 * var(--font-smallest));
+        margin: 0 0 0 -0.22em;
+        padding: 0.1em 0 0.1em 0.22em;
         word-wrap: break-word; /* To break words if too long */
         white-space: normal; /* To auto change lines */
     }

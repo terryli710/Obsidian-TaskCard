@@ -19,10 +19,9 @@
   import Recurrence from './Recurrence.svelte';
   import Repeat from '../components/icons/Repeat.svelte';
   import LucideIcon from '../components/icons/LucideIcon.svelte';
-  import { completeRecurringTaskInFile, stripRecurrenceFromLine } from '../taskModule/recurrence';
-  import { hasTaskIdentity } from '../taskModule/fieldSyntax';
+  import { completeRecurringTaskInFile, completedRecurringLine } from '../taskModule/recurrence';
+  import { resolveTaskLineInLines } from '../taskModule/resolveTaskLine';
   import { countTaskDescriptionLines, parseTaskLine } from '../utils/taskLine';
-  import { markdownSourceContext } from '../utils/markdownSourceContext';
   import { truncatedTitle } from './truncatedTitle';
   import { isMarkdownControl, taskMarkdown } from './taskMarkdown';
   import Description from './Description.svelte';
@@ -40,7 +39,6 @@
   $: titleMarkdown = {app: plugin?.app, markdown: task.content, sourcePath: docPosition.filePath, inline: true};
   // let scheduleDisplay = '';
   let labelModule = new LabelModule();
-  // let descriptionMarkdown = markdownToHTML(task.description);
   let descriptionProgress = DescriptionParser.progressOfDescription(
     task.description
   );
@@ -72,28 +70,12 @@
   }
 
   // The same resolver runs before reading the source and inside vault.process.
-  // Saved IDs must remain unique; an unregistered row requires its exact source
-  // snapshot at the cached position instead of a task-looking replacement row.
   function resolveTaskLineInFile(fileLines: string[]): number | null {
-    const context = markdownSourceContext(fileLines);
-    const safeTask = (index: number) => context.taskLines.has(index) &&
-      !Array.from({ length: 1 + countTaskDescriptionLines(fileLines, index) }, (_, offset) => index + offset)
-        .some(line => context.unsafeRewriteLines.has(line));
-    const cachedLine = docPosition.start.line;
-    const sourceLine = task.metadata?.sourceMarkdown?.split('\n')[0];
-    const id = task.metadata?.sourceBlockId ?? task.id;
-    const hasIdentity = (line: string) => hasTaskIdentity(line, id);
-    if (sourceLine !== undefined && !hasIdentity(sourceLine)) {
-      return safeTask(cachedLine) && parseTaskLine(sourceLine) && fileLines[cachedLine] === sourceLine
-        ? cachedLine : null;
-    }
-    if (!id) return null;
-    const matches: number[] = [];
-    fileLines.forEach((line, index) => {
-      if (context.taskLines.has(index) && hasIdentity(line)) matches.push(index);
+    return resolveTaskLineInLines(fileLines, {
+      cachedLine: docPosition.start.line,
+      sourceMarkdown: task.metadata?.sourceMarkdown,
+      id: task.metadata?.sourceBlockId ?? task.id
     });
-    if (matches.length !== 1 || !safeTask(matches[0])) return null;
-    return sourceLine === undefined || fileLines[matches[0]] === sourceLine ? matches[0] : null;
   }
 
   async function resolveTaskLine(docPosition: DocPosition): Promise<number | null> {
@@ -119,8 +101,7 @@
       const handled = await completeRecurringTaskInFile(plugin, recurringTask, docPosition.filePath, currentLine);
       if (handled) {
         const sourceLines = recurringTask.metadata.sourceMarkdown.split('\n');
-        const parsed = parseTaskLine(sourceLines[0]);
-        sourceLines[0] = stripRecurrenceFromLine(sourceLines[0].slice(0, parsed.statusOffset) + 'x' + sourceLines[0].slice(parsed.statusOffset + 1));
+        sourceLines[0] = completedRecurringLine((markdown) => plugin.taskParser.parseAnyTaskMarkdown(markdown), sourceLines[0]);
         task.recurrence = null;
         rememberSavedSource(sourceLines.join('\n'));
         return;
@@ -163,12 +144,22 @@
     rememberSavedSource(sourceLines.join('\n'));
   }
 
+  // baseline for the next patch: what is on disk, not the in-memory task
+  function parseSavedLineState(source: string) {
+    try {
+      return plugin.taskParser?.parseAnyTaskMarkdown(source)?.metadata?.sourceLineState;
+    } catch {
+      return undefined;
+    }
+  }
+
   function rememberSavedSource(source: string) {
     const lines = source.split('\n');
     const parsed = parseTaskLine(lines[0]);
     task.metadata = {
       ...task.metadata,
       sourceMarkdown: source,
+      sourceLineState: parseSavedLineState(source),
       sourceTaskPrefix: parsed?.prefix,
       sourceTaskStatus: parsed?.status,
       sourceTaskCompleted: parsed ? /^[xX]$/.test(parsed.status) : undefined,
@@ -711,7 +702,7 @@
   }
 
   .task-card-description {
-    font-size: var(--font-smallest);
+    font-size: 0.85em; /* plugin-owned subtask size, see Description.svelte (#5) */
     line-height: var(--line-height-tight);
     color: var(--text-faint);
     border-radius: var(--radius-s);

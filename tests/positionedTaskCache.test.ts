@@ -7,9 +7,11 @@
  * what parseQueryResult consumes. The plugin surface used by the cache
  * (taskValidator / taskParser / fileOperator) is stubbed minimally.
  */
-jest.mock('obsidian-dataview', () => ({ getAPI: jest.fn() }));
+jest.mock('../src/utils/dataviewApi', () => ({ getDataviewApi: jest.fn() }));
 
-import { getAPI } from 'obsidian-dataview';
+import { getDataviewApi as getAPI } from '../src/utils/dataviewApi';
+import { App } from 'obsidian';
+import { FileOperator } from '../src/renderer/fileOperator';
 import { PositionedTaskCache } from '../src/query/cache';
 import { ObsidianTask } from '../src/taskModule/task';
 import { isTaskCardTaskLine } from '../src/taskModule/taskValidator';
@@ -60,7 +62,7 @@ function makePlugin() {
       )
     },
     fileOperator: {
-      getFileLines: jest.fn(async () => FILE_LINES)
+      getFileLinesForDisplay: jest.fn(async () => FILE_LINES)
     },
     hydrateSyncMappings: jest.fn()
   } as any;
@@ -97,8 +99,32 @@ describe('PositionedTaskCache', () => {
         dataviewTask({ text: 'unrelated #TaskCard-other' })
       ] } as any);
       expect(tasks).toHaveLength(1);
-      expect(plugin.fileOperator.getFileLines).toHaveBeenCalledTimes(1);
+      expect(plugin.fileOperator.getFileLinesForDisplay).toHaveBeenCalledTimes(1);
     });
+    it('reads each file once through the cached display path, never from disk', async () => {
+      const vault: any = new App().vault;
+      vault.__setFile('a.md', FILE_LINES.join('\n'));
+      vault.__setFile('b.md', FILE_LINES.join('\n'));
+      const readSpy = jest.spyOn(vault, 'read');
+      // the mock's cachedRead delegates to read; stub it so read stays untouched
+      const cachedReadSpy = jest
+        .spyOn(vault, 'cachedRead')
+        .mockImplementation(async () => FILE_LINES.join('\n'));
+      const { cache, plugin } = makeCache();
+      plugin.fileOperator = new FileOperator(plugin, { vault } as any);
+
+      const tasks = await cache.parseQueryResult({ values: [
+        dataviewTask({ path: 'a.md' }),
+        dataviewTask({ path: 'b.md' }),
+        dataviewTask({ path: 'a.md' }),
+        dataviewTask({ path: 'b.md' })
+      ] } as any);
+
+      expect(tasks).toHaveLength(4);
+      expect(cachedReadSpy).toHaveBeenCalledTimes(2);
+      expect(readSpy).not.toHaveBeenCalled();
+    });
+
     it('converts dataview rows into positioned tasks', async () => {
       const { cache, plugin } = makeCache();
       const row = dataviewTask();
@@ -126,7 +152,7 @@ describe('PositionedTaskCache', () => {
         values: [dataviewTask({ startLine: 3 })]
       } as any);
 
-      expect(plugin.fileOperator.getFileLines).toHaveBeenCalledWith(
+      expect(plugin.fileOperator.getFileLinesForDisplay).toHaveBeenCalledWith(
         'work/tasks.md'
       );
       expect(
@@ -149,7 +175,7 @@ describe('PositionedTaskCache', () => {
 
       expect(tasks).toHaveLength(1);
       // invalid row is skipped before any file read
-      expect(plugin.fileOperator.getFileLines).toHaveBeenCalledTimes(1);
+      expect(plugin.fileOperator.getFileLinesForDisplay).toHaveBeenCalledTimes(1);
     });
 
     it('skips rows whose parsed content is empty', async () => {
@@ -167,7 +193,7 @@ describe('PositionedTaskCache', () => {
 
     it('skips missing source files without aborting valid rows', async () => {
       const { cache, plugin } = makeCache();
-      plugin.fileOperator.getFileLines.mockResolvedValueOnce(null).mockResolvedValueOnce(FILE_LINES);
+      plugin.fileOperator.getFileLinesForDisplay.mockResolvedValueOnce(null).mockResolvedValueOnce(FILE_LINES);
       const tasks = await cache.parseQueryResult({ values: [
         dataviewTask({ path: 'deleted.md' }), dataviewTask()
       ] } as any);
@@ -180,7 +206,7 @@ describe('PositionedTaskCache', () => {
       plugin.taskValidator.isTaskCardTaskMarkdown.mockImplementation(
         (line: string) => isTaskCardTaskLine(line, 'TaskCard')
       );
-      plugin.fileOperator.getFileLines.mockResolvedValueOnce([
+      plugin.fileOperator.getFileLinesForDisplay.mockResolvedValueOnce([
         '```md', '- [ ] Literal #TaskCard', '```'
       ]).mockResolvedValueOnce(['- [ ] Tag removed']);
       const tasks = await cache.parseQueryResult({ values: [
@@ -276,6 +302,35 @@ describe('PositionedTaskCache', () => {
 
       // initial attempt + retries until elapsed >= totalTime
       expect(mockGetAPI.mock.calls.length).toBeGreaterThanOrEqual(3);
+    });
+  });
+
+  describe('duplicate block ids', () => {
+    const lines = ['- [ ] dup #TaskCard ^dup', '', '- [ ] dup #TaskCard ^dup'];
+    function dupCache() {
+      const plugin = makePlugin();
+      plugin.fileOperator.getFileLinesForDisplay.mockImplementation(async () => lines);
+      plugin.taskParser.parseAnyTaskFromFileLines.mockImplementation(
+        () => new ObsidianTask({ id: 'dup', content: 'dup' })
+      );
+      return new PositionedTaskCache(plugin);
+    }
+    const rows = (path: string, ...startLines: number[]) =>
+      startLines.map((startLine) => dataviewTask({ path, startLine }));
+
+    it('keeps duplicates across files and within one file, and refreshes per file', async () => {
+      const cache = dupCache();
+      installApi([...rows('a.md', 0, 2), ...rows('b.md', 0)]);
+      await cache.initializeAndRefreshAllTasks();
+      expect(await cache.queryTasks({})).toHaveLength(3);
+      expect(cache.database.getTasksById('dup')).toHaveLength(3);
+
+      // a.md now only has the second copy, at a different line: no stale entries
+      installApi(rows('a.md', 2));
+      await cache.refreshTasksByFileList(['a.md']);
+      const left = await cache.queryTasks({});
+      expect(left.map((t) => `${t.docPosition.filePath}:${t.docPosition.start.line}`).sort())
+        .toEqual(['a.md:2', 'b.md:0']);
     });
   });
 });

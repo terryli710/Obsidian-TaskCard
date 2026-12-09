@@ -1,4 +1,4 @@
-import { Prec, RangeSetBuilder } from '@codemirror/state';
+import { Prec, RangeSetBuilder, type Text } from '@codemirror/state';
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType } from '@codemirror/view';
 import { setIcon } from 'obsidian';
 import { moment } from '../utils/obsidianMoment';
@@ -260,10 +260,10 @@ export function buildDecorationsForLines(
   lines: readonly { text: string; from: number }[],
   indicatorTag: string,
   selectionRanges: readonly { from: number; to: number }[] = [],
-  sourceLines: readonly { text: string; from: number }[] = lines
+  sourceLines: readonly { text: string; from: number }[] = lines,
+  context: SourceContext = markdownSourceContext(sourceLines.map(line => line.text))
 ): DecorationSet {
   const spans: DecorationSpan[] = [];
-  const context = markdownSourceContext(sourceLines.map(line => line.text));
   const eligible = new Map(sourceLines.map((line, index) => [line.from, index]));
   for (const line of lines) {
     const index = eligible.get(line.from);
@@ -279,7 +279,30 @@ export function buildDecorationsForLines(
   return builder.finish();
 }
 
-function buildDecorations(view: EditorView): DecorationSet {
+type SourceContext = ReturnType<typeof markdownSourceContext>;
+
+/** Whole-document block context for one immutable CM6 document. Cursor
+ * moves, selections and scrolling keep the same `Text`, so they reuse it
+ * instead of re-parsing the note on every update. */
+export interface DocumentContextCache {
+  doc: Text;
+  sourceLines: { text: string; from: number }[];
+  context: SourceContext;
+}
+
+export function documentContext(doc: Text, cache: DocumentContextCache | null): DocumentContextCache {
+  if (cache?.doc === doc) return cache;
+  // Visible ranges can begin inside a fence/comment. Always derive block
+  // context from the complete document before decorating the viewport.
+  const sourceLines: { text: string; from: number }[] = [];
+  for (let number = 1; number <= doc.lines; number++) {
+    const line = doc.line(number);
+    sourceLines.push({ text: line.text, from: line.from });
+  }
+  return { doc, sourceLines, context: markdownSourceContext(sourceLines.map(line => line.text)) };
+}
+
+function buildDecorations(view: EditorView, cache: { current: DocumentContextCache | null }): DecorationSet {
   const settings = get(SettingStore);
   if (!settings.displaySettings.styleMetadataInLivePreview) {
     return Decoration.none;
@@ -309,14 +332,8 @@ function buildDecorations(view: EditorView): DecorationSet {
     }
   }
 
-  // Visible ranges can begin inside a fence/comment. Always derive block
-  // context from the complete document before decorating the viewport.
-  const sourceLines: { text: string; from: number }[] = [];
-  for (let number = 1; number <= view.state.doc.lines; number++) {
-    const line = view.state.doc.line(number);
-    sourceLines.push({ text: line.text, from: line.from });
-  }
-  return buildDecorationsForLines(lines, indicatorTag, selectionRanges, sourceLines);
+  const current = cache.current = documentContext(view.state.doc, cache.current);
+  return buildDecorationsForLines(lines, indicatorTag, selectionRanges, current.sourceLines, current.context);
 }
 
 /**
@@ -332,9 +349,10 @@ export function createTaskCardLivePreviewConcealExtension() {
   return Prec.high(ViewPlugin.fromClass(
     class {
       decorations: DecorationSet;
+      private readonly cache: { current: DocumentContextCache | null } = { current: null };
 
       constructor(view: EditorView) {
-        this.decorations = buildDecorations(view);
+        this.decorations = buildDecorations(view, this.cache);
       }
 
       update(update: ViewUpdate): void {
@@ -343,7 +361,7 @@ export function createTaskCardLivePreviewConcealExtension() {
           update.viewportChanged ||
           update.selectionSet
         ) {
-          this.decorations = buildDecorations(update.view);
+          this.decorations = buildDecorations(update.view, this.cache);
         }
       }
     },

@@ -1,10 +1,10 @@
-import MarkdownIt from 'markdown-it';
+import { blockStructureParser } from '../utils/markdownBlocks';
 import { stripTaskSyntaxForDisplay } from './fieldSyntax';
 
 // Use the existing block parser only to locate real list items. Rendering
 // stays with Obsidian, and fenced/indented code never passes through metadata
 // stripping. Keeping line counts preserves native checkbox source mapping.
-const blocks = new MarkdownIt();
+const blocks = blockStructureParser();
 
 export function descriptionTaskLines(source: string): number[] {
   const lines = source.split('\n');

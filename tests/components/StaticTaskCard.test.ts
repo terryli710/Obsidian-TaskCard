@@ -48,7 +48,7 @@ test.each(['matrix', 'list'])('%s exposes the full compact title and expands/col
 
 test('query lists expand individual tasks while other rows stay compact', async () => {
   const { task, plugin } = fixture();
-  const other = new PositionedObsidianTask({ ...task, id: 'tc-other', content: 'Map a quiet morning walk' });
+  const other = new PositionedObsidianTask({ ...task, id: 'tc-other', content: 'Map a quiet morning walk', docPosition: { filePath: 'plan.md', start: { line: 5, col: 0 }, end: { line: 5, col: 0 } } });
   const { container } = render(List, { taskList: [task, other], plugin });
   expect(container.querySelectorAll('.compact-matrix-row')).toHaveLength(2);
   await fireEvent.click(container.querySelector('button[aria-label^="Expand "]')!);
@@ -127,7 +127,7 @@ test('project action escapes quotes and backslashes in the native search phrase'
 
 test('project Escape restores focus and a second menu replaces the first', async () => {
   const { task, plugin, openGlobalSearch } = fixture();
-  const other = new PositionedObsidianTask({ ...task, id: 'tc-other', project: { id: 'home', name: 'Home', color: '#ff0000' } });
+  const other = new PositionedObsidianTask({ ...task, id: 'tc-other', docPosition: { filePath: 'plan.md', start: { line: 5, col: 0 }, end: { line: 5, col: 0 } }, project: { id: 'home', name: 'Home', color: '#ff0000' } });
   const { container, unmount } = render(List, { taskList: [task, other], plugin });
   const [first, second] = Array.from(container.querySelectorAll('.matrix-project button')) as HTMLButtonElement[];
   expect(first).not.toBeUndefined();

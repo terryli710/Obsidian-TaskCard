@@ -6,8 +6,17 @@ import { hasTaskIdentity } from './fieldSyntax';
 import TaskCardPlugin from '..';
 import { logger } from '../utils/log';
 import { FileWriteConflict, FileSourceExpectation } from '../renderer/fileOperator';
-import { countTaskDescriptionLines, parseTaskLine } from '../utils/taskLine';
+import { countTaskDescriptionLines, parseTaskLine, pickDuplicateIdentityMatch } from '../utils/taskLine';
 import { markdownSourceContext } from '../utils/markdownSourceContext';
+import { UnsafeTaskLineEdit } from './taskLinePatch';
+import type { SyncMappings } from '../api/syncTypes';
+
+// Calendar sync is suspended, so plugin.externalAPIManager is loosely typed
+// (any | null); this is the surface this module calls when one is present.
+interface TaskSyncProvider {
+  updateTask(task: ObsidianTask, original: ObsidianTask): Promise<SyncMappings>;
+  deleteTask(task: ObsidianTask): void;
+}
 
 
 type TaskCardStatus = {
@@ -34,13 +43,6 @@ export interface ObsidianTaskSyncProps {
   };
 }
 
-// Keep write spans aligned with the parser, including quoted continuations.
-export function countFormattedDescriptionLines(
-  fileLines: string[], taskLineIndex: number
-): number {
-  return countTaskDescriptionLines(fileLines, taskLineIndex);
-}
-
 export class ObsidianTaskSyncManager implements ObsidianTaskSyncProps {
   public obsidianTask: ObsidianTask;
   public taskCardStatus: TaskCardStatus;
@@ -56,6 +58,10 @@ export class ObsidianTaskSyncManager implements ObsidianTaskSyncProps {
   public plugin: TaskCardPlugin;
   private sourceMarkdown: string | null;
   private sourceTaskId: string;
+  // Set by the latest span resolution (the commit-time one inside the vault
+  // write is authoritative). Copies of a duplicated ID share one set of
+  // provider mappings, so such writes must not touch providers or mappings.
+  private resolvedAmongDuplicates = false;
   private attributeWrites: Promise<void> = Promise.resolve();
 
   constructor(plugin: TaskCardPlugin, props?: Partial<ObsidianTaskSyncProps>) {
@@ -113,7 +119,8 @@ export class ObsidianTaskSyncManager implements ObsidianTaskSyncProps {
     ];
   }
 
-  // A durable ID must be unique even when it still occupies the cached line.
+  // A durable ID must be unique, unless the cached line is one of the copies and
+  // holds the exact source snapshot.
   // An ID-less first save needs an exact render snapshot at the cached span.
   private resolveSpan(
     lines: string[], cached: [number, number] | null, id: string,
@@ -126,8 +133,9 @@ export class ObsidianTaskSyncManager implements ObsidianTaskSyncProps {
     const sourceLines = source?.split('\n');
     const firstLine = sourceLines?.[0];
     const sameDescriptionExtent = (start: number) => lines[start] !== undefined &&
-      (sourceLines == null || countFormattedDescriptionLines(lines, start) ===
-        countFormattedDescriptionLines(sourceLines, 0));
+      (sourceLines == null || countTaskDescriptionLines(lines, start) ===
+        countTaskDescriptionLines(sourceLines, 0));
+    this.resolvedAmongDuplicates = false;
     const matchesId = (line: string) => hasTaskIdentity(line, id);
     const sourceHasId = firstLine != null && matchesId(firstLine);
     if (source !== null && !sourceHasId) {
@@ -141,11 +149,13 @@ export class ObsidianTaskSyncManager implements ObsidianTaskSyncProps {
     lines.forEach((line, index) => {
       if (context.taskLines.has(index) && matchesId(line)) matches.push(index);
     });
-    if (matches.length !== 1) return null;
-    const start = matches[0];
+    this.resolvedAmongDuplicates = matches.length > 1;
+    const start = pickDuplicateIdentityMatch(matches, cached?.[0], source,
+      index => lines.slice(index, index + source.split('\n').length).join('\n'));
+    if (start === null) return null;
     if (!parseTaskLine(lines[start]) || !sameDescriptionExtent(start)) return null;
     const length = source !== null ? source.split('\n').length
-      : cached ? cached[1] - cached[0] : 1 + countFormattedDescriptionLines(lines, start);
+      : cached ? cached[1] - cached[0] : 1 + countTaskDescriptionLines(lines, start);
     return safeSpan(start, start + length) ? [start, start + length] : null;
   }
 
@@ -201,6 +211,7 @@ export class ObsidianTaskSyncManager implements ObsidianTaskSyncProps {
     this.obsidianTask.metadata = {
       ...this.obsidianTask.metadata,
       sourceMarkdown: savedTaskMarkdown,
+      sourceLineState: this.parseSavedLineState(savedTaskMarkdown),
       sourceTaskPrefix: prefix?.prefix,
       sourceTaskStatus: prefix?.status,
       sourceTaskCompleted: prefix ? /^[xX]$/.test(prefix.status) : undefined,
@@ -209,6 +220,26 @@ export class ObsidianTaskSyncManager implements ObsidianTaskSyncProps {
     };
     commitDisplayState?.();
     return true;
+  }
+
+  /** Baseline for the next patch: what is on disk, not the in-memory task. */
+  private parseSavedLineState(savedMarkdown: string) {
+    try {
+      return this.plugin.taskParser?.parseAnyTaskMarkdown(savedMarkdown)?.metadata?.sourceLineState;
+    } catch {
+      return undefined;
+    }
+  }
+
+  private announceFailedWrite(error: unknown): void {
+    if (!(error instanceof UnsafeTaskLineEdit)) {
+      this.announceLostTask();
+      return;
+    }
+    logger.warn(`Refused an unsafe edit of task ${this.obsidianTask.id} in ${this.taskMetadata.sourcePath}: ${error.line}`);
+    new Notice(
+      'TaskCard: this task line has fields nested inside other fields, so the edit could not be saved safely. Edit the line in the note instead.'
+    );
   }
 
   private announceLostTask(): void {
@@ -240,22 +271,24 @@ export class ObsidianTaskSyncManager implements ObsidianTaskSyncProps {
     if (target) await this.writePrepared(markdownTask, target);
   }
 
-  updateObsidianTaskAttribute(key: string, value: any): Promise<void> {
+  updateObsidianTaskAttribute(key: string, value: unknown): Promise<void> {
     const operation = this.attributeWrites.then(() => this.saveAttribute(key, value));
     // Keep later user actions usable even when a disk or sync operation fails.
-    this.attributeWrites = operation.catch(() => undefined);
+    this.attributeWrites = operation.catch((): void => undefined);
     return operation;
   }
 
   private async syncSavedTask(original: ObsidianTask): Promise<void> {
-    const syncMetadata = await this.plugin.externalAPIManager?.updateTask(
+    if (this.resolvedAmongDuplicates) return;
+    const provider = this.plugin.externalAPIManager as TaskSyncProvider | null | undefined;
+    const syncMetadata = await provider?.updateTask(
       this.obsidianTask.getCopy(), original
     );
     if (syncMetadata) this.obsidianTask.metadata.syncMappings = syncMetadata;
     await this.plugin.storeSyncMappings(this.obsidianTask.id, syncMetadata);
   }
 
-  private async saveAttribute(key: string, value: any): Promise<void> {
+  private async saveAttribute(key: string, value: unknown): Promise<void> {
     if (key === 'completed' && value === true && this.obsidianTask.hasRecurrence()) {
       const handled = await this.completeRecurringTask();
       if (handled) return;
@@ -272,7 +305,7 @@ export class ObsidianTaskSyncManager implements ObsidianTaskSyncProps {
       }
     } catch (error) {
       Object.assign(this.obsidianTask, original);
-      this.announceLostTask();
+      this.announceFailedWrite(error);
       return;
     }
     await this.syncSavedTask(original);
@@ -306,7 +339,7 @@ export class ObsidianTaskSyncManager implements ObsidianTaskSyncProps {
       }
     } catch (error) {
       Object.assign(this.obsidianTask, origTask);
-      this.announceLostTask();
+      this.announceFailedWrite(error);
       return true;
     }
     await this.syncSavedTask(origTask);
@@ -314,7 +347,7 @@ export class ObsidianTaskSyncManager implements ObsidianTaskSyncProps {
   }
 
   // v2: per-task display state is ephemeral UI state, never written to notes
-  updateObsidianTaskDisplayParams(key: string, value: any): void {
+  updateObsidianTaskDisplayParams(key: string, value: unknown): void {
     this.obsidianTask.setTaskDisplayParams(key, value);
     this.plugin.taskCardRenderManager?.rememberTaskDisplayParams(this);
   }
@@ -354,7 +387,7 @@ export class ObsidianTaskSyncManager implements ObsidianTaskSyncProps {
   setTaskCardStatus(key: keyof TaskCardStatus, status: string): void {
     // check if the status is valid
     if (!this.isValidStatus(key, status)) return;
-    this.taskCardStatus[key] = status as any;
+    (this.taskCardStatus as Record<string, string>)[key] = status;
   }
 
   getTaskCardStatus(key: keyof TaskCardStatus): string {
@@ -364,8 +397,9 @@ export class ObsidianTaskSyncManager implements ObsidianTaskSyncProps {
   async deleteTask(): Promise<void> {
     const target = await this.prepareWrite();
     if (!target || !await this.writePrepared('', target)) return;
+    if (this.resolvedAmongDuplicates) return;
 
-    this.plugin.externalAPIManager?.deleteTask(this.obsidianTask);
+    (this.plugin.externalAPIManager as TaskSyncProvider | null | undefined)?.deleteTask(this.obsidianTask);
     await this.plugin.removeSyncMappings(this.obsidianTask.id);
   }
 }

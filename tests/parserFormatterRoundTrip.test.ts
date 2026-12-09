@@ -3,6 +3,7 @@ import { ObsidianTask } from '../src/taskModule/task';
 import { TaskParser } from '../src/taskModule/taskParser';
 import { TaskFormatter } from '../src/taskModule/taskFormatter';
 import { Project, ProjectModule } from '../src/taskModule/project';
+import { DescriptionParser } from '../src/taskModule/description/descriptionParser';
 import { logger } from '../src/utils/log';
 import { paletteColorForName } from '../src/utils/colorPalette';
 
@@ -428,6 +429,40 @@ describe('parser/formatter round trip', () => {
       expect(parsed.project?.name).toBe('Project Name');
     });
   });
+
+  describe('multi-line descriptions', () => {
+    const loose = [
+      '- [ ] Loose parent #TaskCard ^tc-tmloo1',
+      '    - [ ] Loose child one',
+      '',
+      '    - [ ] Loose child two'
+    ].join('\n');
+
+    test('a loose description keeps both children and the blank line', () => {
+      const task = taskParser.parseTaskMarkdown(loose);
+      expect(task.description).toBe('- [ ] Loose child one\n\n- [ ] Loose child two');
+      expect(DescriptionParser.progressOfDescription(task.description)).toEqual([0, 2]);
+    });
+
+    test('a card edit of the parent keeps the blank line and both children', () => {
+      const task = taskParser.parseTaskMarkdown(loose);
+      task.priority = 2;
+      const out = taskFormatter.taskToMarkdown(task);
+      expect(out.split('\n').slice(1)).toEqual(
+        ['    - [ ] Loose child one', '', '    - [ ] Loose child two']);
+      expect(out.split('\n')).toHaveLength(4);
+    });
+
+    test('indented continuation lines round-trip unchanged', () => {
+      const source = [
+        '- [ ] Test the liuyao AI model and optimize the prompt #TaskCard [project:: Liuyao] [scheduled:: 2026-11-17] ^tc-liuyao',
+        '      [noted:: 2026-08-20] [lane:: batch] [id:: fu-ly006] [check:: 2026-11-16]'
+      ].join('\n');
+      const task = taskParser.parseTaskMarkdown(source);
+      expect(taskFormatter.taskToMarkdown(task)).toBe(source);
+    });
+  });
+
 });
 
 describe('paletteColorForName (issue #8)', () => {

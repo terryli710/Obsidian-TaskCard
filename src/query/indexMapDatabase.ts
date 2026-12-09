@@ -2,7 +2,7 @@
 
 
 export type QueryFunction<T> = (item: T) => boolean;
-export type IndexExtractor<T> = (item: T) => any;
+export type IndexExtractor<T> = (item: T) => unknown;
 export type IndexQueryFunction<T> = (value: T) => boolean;
 
 export type LogicalOperator = 'AND' | 'OR' | 'NOT';
@@ -13,12 +13,12 @@ export type LogicalExpression<T> = {
 
 export class IndexedMapDatabase<T> {
   protected data: Map<string, T> = new Map();
-  protected indices: { [key: string]: Map<any, Set<string>> } = {};
+  protected indices: { [key: string]: Map<unknown, Set<string>> } = {};
   protected extractors: { [key: string]: IndexExtractor<T> } = {};
 
   createIndex(fieldName: string, extractor: IndexExtractor<T>): void {
     this.extractors[fieldName] = extractor;
-    const index = new Map<any, Set<string>>();
+    const index = new Map<unknown, Set<string>>();
     this.data.forEach((item, id) => {
       const value = extractor(item);
       if (!index.has(value)) {
@@ -31,7 +31,7 @@ export class IndexedMapDatabase<T> {
 
 
   // Method to get all possible values of an index
-  getAllIndexValues(fieldName: string): any[] | null {
+  getAllIndexValues(fieldName: string): unknown[] | null {
     const index = this.indices[fieldName];
     if (!index) {
       return null; // Return null if the index does not exist
@@ -66,7 +66,7 @@ export class IndexedMapDatabase<T> {
     }
   }
 
-  refreshTasksByAttribute(attribute: string, value: any, newTasks: Array<{ id: string, item: T }>): void {
+  refreshTasksByAttribute(attribute: string, value: unknown, newTasks: Array<{ id: string, item: T }>): void {
     // Find tasks with the specific attribute and value
     const index = this.indices[attribute];
     const idsToDelete = index ? index.get(value) || new Set<string>() : new Set<string>();
@@ -94,7 +94,7 @@ export class IndexedMapDatabase<T> {
   }
 
   private indexExtractor(fieldName: string): IndexExtractor<T> {
-    return this.extractors[fieldName] ?? ((item: T) => (item as any)[fieldName]);
+    return this.extractors[fieldName] ?? ((item: T) => (item as Record<string, unknown>)[fieldName]);
   }
 
   private updateIndices(id: string, item: T): void {
@@ -166,6 +166,12 @@ export class IndexedMapDatabase<T> {
   
     const finalIds = evaluateExpression(expression);
     return Array.from(finalIds).map(id => this.data.get(id)).filter(Boolean);
+  }
+
+  getByIndex(fieldName: string, value: unknown): T[] {
+    const keys = this.indices[fieldName]?.get(value);
+    if (!keys) return [];
+    return Array.from(keys).map(key => this.data.get(key)).filter(item => item !== undefined);
   }
 
   getLength(): number {

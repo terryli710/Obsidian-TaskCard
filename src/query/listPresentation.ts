@@ -60,7 +60,7 @@ export function organizeTaskList(
       label = importanceNames[priority(task) - 1];
     }
     if (!groups.has(key)) groups.set(key, { key, label, tasks: [] });
-    groups.get(key)!.tasks.push(task);
+    groups.get(key).tasks.push(task);
   }
 
   const result = [...groups.values()];

@@ -98,7 +98,7 @@
             if (newDue) {
                 due = newDue;
             } else {
-                new Notice(`[TaskCard] Invalid due date: ${dueString}`);
+                new Notice(`TaskCard: invalid due date: ${dueString}`);
                 dueString = canonicalDueString();
                 updateDueDisplay();
                 return;

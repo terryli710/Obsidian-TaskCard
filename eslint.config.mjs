@@ -5,6 +5,8 @@
 import { readFileSync } from 'node:fs';
 import tseslint from 'typescript-eslint';
 import obsidianmd from 'eslint-plugin-obsidianmd';
+import { DEFAULT_BRANDS } from 'eslint-plugin-obsidianmd/dist/lib/rules/ui/brands.js';
+import { DEFAULT_ACRONYMS } from 'eslint-plugin-obsidianmd/dist/lib/rules/ui/acronyms.js';
 
 // Honor private dev exclusions locally. Public snapshots already omit those
 // files and the private release list, so they need no additional ignores.
@@ -41,6 +43,19 @@ export default tseslint.config(
         projectService: true,
         tsconfigRootDir: import.meta.dirname
       }
+    }
+  },
+  {
+    // The product name and "PR" are not sentence-case violations.
+    rules: {
+      'obsidianmd/ui/sentence-case': [
+        'warn',
+        {
+          brands: [...DEFAULT_BRANDS, 'TaskCard'],
+          acronyms: [...DEFAULT_ACRONYMS, 'PR'],
+          enforceCamelCaseLower: true
+        }
+      ]
     }
   }
 );

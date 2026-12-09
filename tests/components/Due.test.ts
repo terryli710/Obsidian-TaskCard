@@ -280,7 +280,7 @@ describe('Due (interactive edit flow)', () => {
     await fireEvent.blur(input);
 
     expect(syncManager.updateObsidianTaskAttribute).not.toHaveBeenCalled();
-    expect((Notice as any).__notices.join(' ')).toContain('Invalid due date');
+    expect((Notice as any).__notices.join(' ')).toContain('invalid due date');
     expect(container.querySelector('input.task-card-due')).toBeNull();
   });
 

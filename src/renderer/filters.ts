@@ -69,9 +69,9 @@ export function filterTaskItems(
  * @param filter - A filter function that returns a boolean for each element in the array.
  * @returns An array of indices of elements that satisfy the filter function.
  */
-export function getIndicesOfFilter(
-  array: any[],
-  filter: (element: any) => boolean
+export function getIndicesOfFilter<T>(
+  array: T[],
+  filter: (element: T) => boolean
 ): number[] {
   if (!Array.isArray(array) || typeof filter !== 'function') {
     throw new Error('Invalid input provided.');

@@ -46,7 +46,9 @@ function emit(level: LogLevel, message: unknown, ...meta: unknown[]): void {
       console.debug(prefix, message, ...meta);
       break;
     case 'info':
-      console.info(prefix, message, ...meta);
+      // The review lint only allows debug/warn/error. Info is below MIN_LEVEL in
+      // production builds, so only dev-build DevTools filtering is affected.
+      console.debug(prefix, message, ...meta);
       break;
     case 'warn':
       console.warn(prefix, message, ...meta);

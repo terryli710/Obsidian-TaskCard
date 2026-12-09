@@ -180,7 +180,7 @@ export class QuickAddTaskModal extends Modal {
       cls: 'taskcard-quick-add-input'
     });
     this.inputEl.rows = 3;
-    this.inputEl.placeholder = 'Review PR tomorrow 3pm for 1h !high #code @Work every week';
+    this.inputEl.placeholder = 'Review PR tomorrow 3pm for 1h !high #code @work every week';
     this.inputEl.addEventListener('input', () => {
       this.input = this.inputEl.value;
       this.refresh();
@@ -330,7 +330,7 @@ export class QuickAddTaskModal extends Modal {
   private async submit(): Promise<void> {
     const target = this.resolveTargetFile();
     if (!target) {
-      new Notice('[TaskCard] Choose a markdown note first.');
+      new Notice('TaskCard: choose a Markdown note first.');
       return;
     }
 
@@ -340,7 +340,7 @@ export class QuickAddTaskModal extends Modal {
       this.getIndicatorTag()
     );
     if (!parsed.residualContent) {
-      new Notice('[TaskCard] Task content cannot be empty.');
+      new Notice('TaskCard: task content cannot be empty.');
       return;
     }
 
@@ -349,7 +349,7 @@ export class QuickAddTaskModal extends Modal {
     // out, matching the format spec (id minted on write, not on preview).
     const line = this.plugin.taskFormatter.taskToLine(parsed.task);
     if (this.targetMode === 'active' && (await this.tryInsertIntoActiveEditor(target, line))) {
-      new Notice('[TaskCard] Task added.');
+      new Notice('TaskCard: task added.');
       this.close();
       return;
     }
@@ -359,7 +359,7 @@ export class QuickAddTaskModal extends Modal {
       return trimmed ? `${trimmed}\n${line}\n` : `${line}\n`;
     });
     this.plugin.quickAddLastTargetPath = target.path;
-    new Notice('[TaskCard] Task added.');
+    new Notice('TaskCard: task added.');
     this.close();
   }
 

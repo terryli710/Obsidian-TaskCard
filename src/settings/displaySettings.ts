@@ -49,10 +49,32 @@ export function cardDisplaySettings(
       });
   });
 
+  const urgentSetting = new Setting(containerEl).setName('Matrix urgency window');
+  const updateUrgentDescription = (value: number): void => {
+    urgentSetting.setDesc(
+      'In the Eisenhower matrix, a task is urgent when it is overdue, due ' +
+        'today, or due within this many days. Undated tasks are never ' +
+        `urgent. Current: ${value} ${value === 1 ? 'day' : 'days'}.`
+    );
+  };
+  updateUrgentDescription(pluginSettings.displaySettings.urgentWithinDays);
+  urgentSetting.addSlider((slider) => {
+    slider
+      .setValue(pluginSettings.displaySettings.urgentWithinDays)
+      .setLimits(0, 30, 1)
+      .setDynamicTooltip()
+      .onChange(async (value: number) => {
+        await writeSettings(
+          (old) => (old.displaySettings.urgentWithinDays = value)
+        );
+        updateUrgentDescription(value);
+      });
+  });
+
   new Setting(containerEl)
     .setName('Query display mode')
     .setDesc(
-      "Default layout for taskcard query blocks that don't set their own display mode."
+      "Default layout for TaskCard query blocks that don't set their own display mode."
     )
     .addDropdown((dropdown) => {
       dropdown
@@ -69,9 +91,9 @@ export function cardDisplaySettings(
     });
 
   new Setting(containerEl)
-    .setName('Style task metadata in Live Preview')
+    .setName('Style task metadata in live preview')
     .setDesc(
-      'Render TaskCard v2 inline fields as quiet metadata in Live Preview while keeping raw source available on cursor/selection.'
+      'Render TaskCard v2 inline fields as quiet metadata in live preview while keeping raw source available on the caret line or selection.'
     )
     .addToggle((toggle) => {
       toggle

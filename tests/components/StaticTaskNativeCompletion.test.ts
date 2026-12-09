@@ -3,6 +3,8 @@ import '@testing-library/jest-dom';
 import { App, Notice } from 'obsidian';
 import { writable } from 'svelte/store';
 import { TaskFormatter } from '../../src/taskModule/taskFormatter';
+import { TaskParser } from '../../src/taskModule/taskParser';
+import { ProjectModule } from '../../src/taskModule/project';
 import { PositionedObsidianTask } from '../../src/taskModule/task';
 import { FileOperator } from '../../src/renderer/fileOperator';
 import { fireEvent, loadSvelte, render, srcPath, waitFor } from './testUtils';
@@ -51,7 +53,7 @@ beforeEach(() => { (Notice as any).__notices.length = 0; });
 
 test.each([
   ['missing durable identity', '- [ ] Plan the day #TaskCard ^tc-native01', '- [ ] Another task #TaskCard ^tc-other01', 'tc-native01', undefined, true],
-  ['duplicate durable identity', '- [ ] Plan the day #TaskCard ^tc-native01', '- [ ] Plan the day #TaskCard ^tc-native01\n- [ ] Copy #TaskCard ^tc-native01', 'tc-native01', undefined, true],
+  ['duplicate durable identity', '- [ ] Plan the day #TaskCard ^tc-native01', '- [ ] Copy #TaskCard ^tc-native01\n- [ ] Plan the day #TaskCard ^tc-native01', 'tc-native01', undefined, true],
   ['missing native foreign block identity', '- [ ] Plan the day #TaskCard ^native-block', '- [ ] Another task #TaskCard', 'native-block', 'native-block', true],
   ['changed unregistered source', '* [ ] Plan the day #TaskCard', '* [ ] Another task #TaskCard', 'ephemeral-task', undefined, true],
   ['unregistered source without a snapshot', '* [ ] Plan the day #TaskCard', '* [ ] Plan the day #TaskCard', 'ephemeral-task', undefined, false]
@@ -62,6 +64,52 @@ test.each([
   expect(fixture.app.vault.__getContent('tasks.md')).toBe(current);
   expect(fixture.task.completed).toBe(false);
   expect((fixture.container.querySelector('.task-card-checkbox') as HTMLInputElement).checked).toBe(false);
+});
+
+describe('duplicate durable identity with the cached row', () => {
+  const source = '- [ ] Plan the day #TaskCard ^tc-native01';
+  const copy = source.replace('Plan', 'Other');
+  const dup = `${copy}\n${source}`;
+  const withStart = async (current: string, line: number, snapshot = true) => {
+    const fixture = await completionFixture(source, current, { snapshot });
+    fixture.task.docPosition.start.line = line;
+    return fixture;
+  };
+
+  test('completes only the copy at the cached line when it equals the snapshot', async () => {
+    const { app, container } = await withStart(dup, 1);
+    await fireEvent.click(container.querySelector('.task-card-checkbox')!);
+    await waitFor(() => expect(app.vault.__getContent('tasks.md')).toBe(`${copy}\n${source.replace('[ ]', '[x]')}`));
+  });
+
+  test('refuses identical copies, so a stale cached line cannot pick the wrong one', async () => {
+    const identical = `${source}\n${source}`;
+    const { app, container } = await withStart(identical, 1);
+    await fireEvent.click(container.querySelector('.task-card-checkbox')!);
+    await waitFor(() => expect((Notice as any).__notices.length).toBeGreaterThan(0));
+    expect(app.vault.__getContent('tasks.md')).toBe(identical);
+  });
+
+  test('a shorter snapshot does not match a longer live block', async () => {
+    const two = `${source}\n  detail`;
+    const longer = `${copy}\n${two}\n  extra detail`;
+    const fixture = await completionFixture(two, longer, { snapshot: true });
+    fixture.task.docPosition.start.line = 1;
+    await fireEvent.click(fixture.container.querySelector('.task-card-checkbox')!);
+    await waitFor(() => expect((Notice as any).__notices.length).toBeGreaterThan(0));
+    expect(fixture.app.vault.__getContent('tasks.md')).toBe(longer);
+  });
+
+  test.each([
+    ['text differs from the snapshot', `${source}\n${source.replace('Plan', 'Edited')}`, 1, true],
+    ['cached line is not a copy', `${dup}\nother`, 2, true],
+    ['no snapshot', dup, 1, false]
+  ])('refuses when the %s', async (_name, current, line, snapshot) => {
+    const { app, container } = await withStart(current as string, line as number, snapshot as boolean);
+    await fireEvent.click(container.querySelector('.task-card-checkbox')!);
+    await waitFor(() => expect((Notice as any).__notices.length).toBeGreaterThan(0));
+    expect(app.vault.__getContent('tasks.md')).toBe(current);
+  });
 });
 
 test('completion follows a moved native block ID instead of the cached row', async () => {
@@ -112,6 +160,12 @@ test('a successful static recurring completion clears the original rule for repe
   const source = '- [ ] Plan the day #TaskCard [scheduled:: 2026-07-06] [repeat:: every week] ^tc-native01';
   const { app, plugin, task, container } = await completionFixture(source, source);
   plugin.taskFormatter = new TaskFormatter(writable({ parsingSettings: { indicatorTag: 'TaskCard' } }) as any);
+  // as in the plugin: the completed copy is checked by re-parsing it
+  plugin.taskParser = new TaskParser(writable({
+    parsingSettings: { indicatorTag: 'TaskCard', markdownStartingNotation: '%%*', markdownEndingNotation: '*%%', markdownSuffix: ' .' },
+    displaySettings: { defaultMode: 'single-line', upcomingMinutes: 15, queryDisplayMode: 'line', styleMetadataInLivePreview: true },
+    userMetadata: { defaultProject: { id: '', name: '' } }
+  }) as any, new ProjectModule());
   task.recurrence = 'every week';
   task.schedule = { isRecurring: false, date: '2026-07-06', string: '2026-07-06' };
   await fireEvent.click(container.querySelector('.task-card-checkbox')!);

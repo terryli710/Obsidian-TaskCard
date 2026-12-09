@@ -1,15 +1,16 @@
-import { PositionedTaskProperties, TextPosition, PositionedObsidianTask } from '../taskModule/task';
+import { PositionedTaskProperties, TextPosition, PositionedObsidianTask, taskIndexKey } from '../taskModule/task';
 import TaskCardPlugin from '..';
-import { getAPI } from 'obsidian-dataview';
-import { QueryResult } from 'obsidian-dataview/lib/api/plugin-api';
+import { getDataviewApi } from '../utils/dataviewApi';
+import type { DataviewApi, QueryResult } from 'obsidian-dataview/lib/api/plugin-api';
+import type { STask } from 'obsidian-dataview/lib/data-model/serialized/markdown';
 import { normalizePath } from 'obsidian';
 import { logger } from '../utils/log';
 import { SettingStore } from '../settings';
-import Sugar from 'sugar';
+import { SugarDate } from '../utils/sugarDate';
 import { markdownSourceContext } from '../utils/markdownSourceContext';
 
 
-import { IndexedMapDatabase, LogicalOperator } from './indexMapDatabase';
+import { IndexedMapDatabase, LogicalExpression } from './indexMapDatabase';
 
 export interface MultipleAttributeTaskQuery {
     priorityQuery?: number[];
@@ -65,7 +66,7 @@ export class PositionedTaskCache {
 
     async initializeAndRefreshAllTasks() {
       const taskList = await this.fetchTasksFromAPI();
-      this.database.updateDatabase(taskList.map(task => ({ id: task.id, item: task })));
+      this.database.updateDatabase(taskList.map(task => ({ id: taskIndexKey(task), item: task })));
       this.updateStatus(taskList.length, true);
     }
 
@@ -74,12 +75,12 @@ export class PositionedTaskCache {
     // throw from getAPI() into a rejected promise nobody holds, leaving this
     // one pending forever. Routing every failure through reject() means a
     // broken Dataview surfaces as a timeout/error instead of a silent hang.
-    async getDataviewAPI(totalTime = 1000, interval = 100) {
+    async getDataviewAPI(totalTime = 1000, interval = 100): Promise<DataviewApi> {
       let elapsed = 0;
 
-      return new Promise((resolve, reject) => {
+      return new Promise<DataviewApi>((resolve, reject) => {
         const tryFetching = async () => {
-          const dataviewAPI = await getAPI();
+          const dataviewAPI = getDataviewApi();
 
           if (dataviewAPI) {
             resolve(dataviewAPI);
@@ -103,8 +104,8 @@ export class PositionedTaskCache {
     }
     
     
-    private async fetchTasksFromAPI(attribute?: string, value?: any): Promise<PositionedTaskProperties[]> {
-      let dataviewAPI;
+    private async fetchTasksFromAPI(attribute?: string, value?: unknown): Promise<PositionedTaskProperties[]> {
+      let dataviewAPI: DataviewApi;
       try {
         dataviewAPI = await this.getDataviewAPI();
       } catch (err) {
@@ -133,7 +134,7 @@ export class PositionedTaskCache {
         if (currentPaths.length === 0) return;
         const current = new Set(currentPaths);
         const tasks = taskList.filter(task => current.has(task.docPosition.filePath));
-        this.database.refreshTasksByFileList(currentPaths, tasks.map(task => ({ id: task.id, item: task })));
+        this.database.refreshTasksByFileList(currentPaths, tasks.map(task => ({ id: taskIndexKey(task), item: task })));
         this.updateStatus(tasks.length);
       } finally {
         affectedPaths.forEach(path => {
@@ -143,7 +144,7 @@ export class PositionedTaskCache {
     }
     
     private async fetchTasksFromFileList(fileList?: string[], aliases?: ReadonlyMap<string, string>): Promise<PositionedTaskProperties[]> {
-      let dataviewAPI;
+      let dataviewAPI: DataviewApi;
       try {
         dataviewAPI = await this.getDataviewAPI();
       } catch (err) {
@@ -176,7 +177,8 @@ export class PositionedTaskCache {
     async parseQueryResult(queryResult: QueryResult, aliases?: ReadonlyMap<string, string>): Promise<PositionedTaskProperties[]> {
         const positionedTasks: PositionedTaskProperties[] = [];
         const sources = new Map<string, { lines: string[]; taskLines: Set<number> } | null>();
-        for (const task of queryResult.values) {
+        // A task query without GROUP BY yields a flat list of STask rows.
+        for (const task of queryResult.values as unknown as STask[]) {
             const filePath = aliases?.get(task.path) ?? task.path;
             const startPosition: TextPosition = { line: task.position.start.line, col: task.position.start.col };
             const endPosition: TextPosition = { line: task.position.end.line, col: task.position.end.col };
@@ -185,7 +187,7 @@ export class PositionedTaskCache {
             // v2: any tagged task counts, whatever dialect it is written in
             if (!this.plugin.taskValidator.isTaskCardTaskMarkdown(originalText)) { continue; }
             if (!sources.has(filePath)) {
-              const lines = await this.plugin.fileOperator.getFileLines(filePath);
+              const lines = await this.plugin.fileOperator.getFileLinesForDisplay(filePath);
               sources.set(filePath, lines ? { lines, taskLines: markdownSourceContext(lines).taskLines } : null);
             }
             const source = sources.get(filePath);
@@ -225,6 +227,12 @@ export class TaskDatabase extends IndexedMapDatabase<PositionedTaskProperties> {
     this.createIndex('schedule.time', item => item.schedule ? item.schedule.time : null);
     this.createIndex('schedule.string', item => item.schedule ? item.schedule.string : null);
     this.createIndex('filePath', item => item.docPosition.filePath);
+    this.createIndex('id', item => item.id);
+  }
+
+  /** Every cached task carrying this id; duplicate ids are all returned. */
+  getTasksById(id: string): PositionedTaskProperties[] {
+    return this.getByIndex('id', id);
   }
 
   queryTasksByMultipleAttributes({
@@ -242,8 +250,8 @@ export class TaskDatabase extends IndexedMapDatabase<PositionedTaskProperties> {
     const filePathPrefix = filePathQuery ? normalizePath(filePathQuery) : '';
     const normalizeLabel = (label: string) => label.replace(/^#+/, '').toLowerCase();
     const labelPrefixes = (labelQuery ?? []).map(normalizeLabel).filter(Boolean);
-    const expression = {
-      operator: 'AND' as LogicalOperator,
+    const expression: LogicalExpression<PositionedTaskProperties> = {
+      operator: 'AND',
       operands: [
         task => priorityQuery && priorityQuery.length > 0 ? priorityQuery.includes(task.priority) : true,
         task => projectQuery && projectQuery.length > 0 ? projectQuery.includes(task.project.name) : true,
@@ -264,7 +272,7 @@ export class TaskDatabase extends IndexedMapDatabase<PositionedTaskProperties> {
             // Compare on the resolved date/time, never `string`: a raw
             // natural-language string ("tomorrow") would re-resolve against
             // "now" on every query and drift.
-            const taskDateTime = Sugar.Date.create(
+            const taskDateTime = SugarDate.create(
               task.schedule.time
                 ? `${task.schedule.date} ${task.schedule.time}`
                 : task.schedule.date
@@ -272,16 +280,16 @@ export class TaskDatabase extends IndexedMapDatabase<PositionedTaskProperties> {
         
             // Case 1: If no start date is provided, filter tasks schedule before the end date
             if (start === '') {
-              return Sugar.Date.isBefore(taskDateTime, end) || Sugar.Date.is(taskDateTime, end);
+              return SugarDate.isBefore(taskDateTime, end) || SugarDate.is(taskDateTime, end);
             }
         
             // Case 2: If no end date is provided, filter tasks schedule after the start date
             if (end === '') {
-              return Sugar.Date.isAfter(taskDateTime, start) || Sugar.Date.is(taskDateTime, start);
+              return SugarDate.isAfter(taskDateTime, start) || SugarDate.is(taskDateTime, start);
             }
         
             // Default case: Filter tasks that are schedule between the start and end dates (inclusive)
-            return Sugar.Date.isBetween(taskDateTime, start, end) || Sugar.Date.is(taskDateTime, start) || Sugar.Date.is(taskDateTime, end);
+            return SugarDate.isBetween(taskDateTime, start, end) || SugarDate.is(taskDateTime, start) || SugarDate.is(taskDateTime, end);
           }
         
           // If the task has no schedule date, it doesn't meet any of the filtering conditions

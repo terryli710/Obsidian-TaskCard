@@ -63,16 +63,16 @@ export class CreateProjectModal extends Modal {
 
     // Check validity
     if (!this.checkValidity()) {
-        new Notice('[TaskCard] Project name cannot be empty.');
+        new Notice('TaskCard: project name cannot be empty.');
         return; // Exit function early if not valid
     }
 
     // Handle submission
     const result = this.onSubmit(this.result);
     if (result === true) {
-        new Notice(`[TaskCard] Project created: ${this.result.name}`);
+        new Notice(`TaskCard: project created: ${this.result.name}`);
     } else {
-        new Notice('[TaskCard] Project creation failed. Make sure the project name is unique.');
+        new Notice('TaskCard: project creation failed. Make sure the project name is unique.');
     }
 }
 

@@ -11,7 +11,8 @@
   } from './filters';
   import { TaskValidator } from '../taskModule/taskValidator';
   import { TaskItemSvelteAdapter } from './postProcessor';
-  import { countFormattedDescriptionLines, ObsidianTaskSyncProps } from '../taskModule/taskSyncManager';
+  import { ObsidianTaskSyncProps } from '../taskModule/taskSyncManager';
+  import { countTaskDescriptionLines, parseTaskLine } from '../utils/taskLine';
   import type { TaskDisplayParams } from './postProcessor';
   import { extractBlockId } from '../taskModule/fieldSyntax';
   import { markdownSourceContext } from '../utils/markdownSourceContext';
@@ -35,7 +36,7 @@
     private displayParamsByView = new WeakMap<Element, Map<string, TaskDisplayParams>>();
     private pendingVisualsByDocument = new Map<string, {
       visuals: Map<string, HTMLElement>;
-      expiry: ReturnType<typeof setTimeout>;
+      expiry: number;
     }>();
 
     constructor(plugin: TaskCardPlugin) {
@@ -69,12 +70,12 @@
             const win = el.ownerDocument.defaultView;
             let frame: number;
             const finish = () => {
-              clearTimeout(fallback);
+              window.clearTimeout(fallback);
               if (frame !== undefined) win?.cancelAnimationFrame?.(frame);
               resolve();
             };
             // Background windows may suspend animation frames entirely.
-            const fallback = setTimeout(finish, win?.requestAnimationFrame ? 50 : 0);
+            const fallback = window.setTimeout(finish, win?.requestAnimationFrame ? 50 : 0);
             frame = win?.requestAnimationFrame?.(finish);
           });
           for (const item of this.hideTaskItemsPendingMount(el)) {
@@ -186,21 +187,24 @@
       const remap = <T>(entries: Map<string, T>) => {
         const moved: [string, T][] = [];
         for (const [key, value] of entries) {
-          const [path, kind, line, text] = JSON.parse(key);
-          if (path !== sourcePath || kind !== 'line' || lines[line] !== text) continue;
+          // taskVisualKey writes [path, 'id', id] or [path, 'line', line, text].
+          const parsed = JSON.parse(key) as [string, 'id', string] | [string, 'line', number, string];
+          if (parsed[0] !== sourcePath || parsed[1] !== 'line') continue;
+          const [, , line, text] = parsed;
+          if (lines[line] !== text) continue;
           entries.delete(key);
           moved.push([taskVisualKey(sourcePath, nextLines, nextLine(line)), value]);
         }
         for (const [key, value] of moved) entries.set(key, value);
       };
       const previous = this.pendingVisualsByDocument.get(ctx.docId);
-      if (previous) clearTimeout(previous.expiry);
+      if (previous) window.clearTimeout(previous.expiry);
       // Another section may still be awaiting replacement after a quick save.
       const visuals = previous?.visuals ?? new Map<string, HTMLElement>();
       remap(visuals);
       // A failed write or a closed pane might never consume the snapshots.
       // Keep them transient even in that case.
-      const expiry = setTimeout(() => this.pendingVisualsByDocument.delete(ctx.docId), 5000);
+      const expiry = window.setTimeout(() => this.pendingVisualsByDocument.delete(ctx.docId), 5000);
       this.pendingVisualsByDocument.set(ctx.docId, { visuals, expiry });
       // Obsidian can tear down a whole list during an already-started frame.
       // Preserve every card in that list, not just the card whose field changed.
@@ -246,7 +250,7 @@
         visuals.delete(key);
       }
       if (!visuals.size) {
-        clearTimeout(pending.expiry);
+        window.clearTimeout(pending.expiry);
         this.pendingVisualsByDocument.delete(ctx.docId);
       }
     }
@@ -350,17 +354,24 @@
       startLine = Number(dataLine);
       return {
         startLine,
-        endLine: startLine + 1 + countFormattedDescriptionLines(originalLines, startLine)
+        endLine: startLine + 1 + countTaskDescriptionLines(originalLines, startLine)
       };
     }
 
     // Advance past every list item before the requested one
     for (let i = 0; i < index; i++) {
+      // A task spans its shared-rule extent, so blank lines inside its
+      // description are not miscounted; other items are sized from their HTML
       const markdown = htmlToMarkdown(ul.children[i].innerHTML);
-      const lines = markdown.split('\n').filter((line) => line.trim() !== '');
+      let span = markdown.split('\n').filter((line) => line.trim() !== '').length;
+      if (parseTaskLine(originalLines[originalLineIndex] ?? '')) {
+        // lazy continuation lines show up only in the HTML, blank lines
+        // inside the description only in the source; take the larger
+        span = Math.max(span, 1 + countTaskDescriptionLines(originalLines, originalLineIndex));
+      }
 
-      startLine += lines.length;
-      originalLineIndex += lines.length;
+      startLine += span;
+      originalLineIndex += span;
       // Blank lines between items position the next item but belong to the
       // document, not to any item's span (known-issues #3)
       while (
@@ -370,6 +381,10 @@
         startLine++;
         originalLineIndex++;
       }
+    }
+
+    if (parseTaskLine(originalLines[startLine] ?? '')) {
+      return { startLine, endLine: startLine + 1 + countTaskDescriptionLines(originalLines, startLine) };
     }
 
     const markdown = htmlToMarkdown(ul.children[index].innerHTML);

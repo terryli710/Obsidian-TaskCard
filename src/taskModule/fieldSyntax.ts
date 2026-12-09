@@ -84,11 +84,11 @@ export function hasTaskIdentity(line: string, id: string): boolean {
   for (const span of line.matchAll(/<span\b([^>]*)>([\s\S]*?)<\/span>/gi)) {
     const style = span[1].match(/\bstyle\s*=\s*(["'])(.*?)\1/i)?.[2];
     if (!style || !/(?:^|;)\s*display\s*:\s*none\s*(?:;|$)/i.test(style)) continue;
-    const offset = span.index!;
+    const offset = span.index;
     const surrounding = line.slice(0, offset) + ' '.repeat(span[0].length) + line.slice(offset + span[0].length);
     if (protectMarkdownSyntax(surrounding).contains(offset)) continue;
     try {
-      const metadata = JSON.parse(span[2]);
+      const metadata = JSON.parse(span[2]) as { id?: unknown } | null;
       if (metadata && typeof metadata === 'object' && metadata.id === id) return true;
     } catch { /* Malformed legacy data cannot establish identity. */ }
   }
@@ -148,24 +148,41 @@ export function extractInlineFields(text: string): ExtractedFields {
   return { known, foreign, rest: protectedSource.restore(rest.replace(/\s{2,}/g, ' ').trimEnd()) };
 }
 
+/**
+ * The inline fields extractInlineFields consumes, with source offsets: bracket
+ * fields first, then parenthesized ones outside them, both matched on the
+ * markdown-masked text so protected code, links and wikilinks stay opaque.
+ */
 export function findInlineFieldSpans(text: string): InlineFieldSpan[] {
   const protectedSource = protectMarkdownSyntax(text);
   const spans: InlineFieldSpan[] = [];
-  const patterns = [BRACKET_FIELD, PAREN_FIELD];
+  const original = protectedSource.text;
+  let masked = original;
 
-  for (const pattern of patterns) {
+  for (const pattern of [BRACKET_FIELD, PAREN_FIELD]) {
     pattern.lastIndex = 0;
+    const consumed: Array<[number, number]> = [];
     let match: RegExpExecArray | null;
-    while ((match = pattern.exec(text)) !== null) {
-      if (protectedSource.contains(match.index)) continue;
+    while ((match = pattern.exec(masked)) !== null) {
+      // Both ends are mapped through the unblanked text: a bracket field
+      // consumed inside this one was blanked in placeholder geometry, which
+      // differs in length from the source when it holds escapes or links.
+      const from = protectedSource.restore(original.slice(0, match.index)).length;
+      const to = protectedSource.restore(original.slice(0, match.index + match[0].length)).length;
       spans.push({
-        raw: match[0],
+        // raw stays as the parser sees the field: a consumed inner field is
+        // blank, so writing a foreign field back never revives that field
+        raw: protectedSource.restore(match[0]),
         key: match[1],
         canonicalKey: normalizeFieldKey(match[1]),
-        value: match[2].trim(),
-        from: match.index,
-        to: match.index + match[0].length
+        value: protectedSource.restore(match[2]).trim(),
+        from,
+        to
       });
+      consumed.push([match.index, match.index + match[0].length]);
+    }
+    for (const [start, end] of consumed) {
+      masked = masked.slice(0, start) + ' '.repeat(end - start) + masked.slice(end);
     }
   }
 
@@ -357,15 +374,47 @@ export function priorityNumberToWord(priority: Priority): string | null {
 
 const ISO_DATE_TIME = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}))?$/;
 
-/** Fast-path parse of the canonical date grammar (`YYYY-MM-DD[THH:mm]`). */
-export function parseIsoScheduleValue(value: string): ScheduleDate | null {
-  const match = value.trim().match(ISO_DATE_TIME);
+// Short dotted form used in real notes: `26.08.10` is 2026-08-10.
+const SHORT_DOTTED_DATE_TIME = /^(\d{2})\.(\d{2})\.(\d{2})(?:[T ](\d{2}):(\d{2}))?$/;
+
+function parseShortDottedScheduleValue(value: string): ScheduleDate | null {
+  const match = value.match(SHORT_DOTTED_DATE_TIME);
   if (!match) return null;
+  const year = 2000 + Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const probe = new Date(Date.UTC(year, month - 1, day));
+  if (
+    probe.getUTCFullYear() !== year ||
+    probe.getUTCMonth() !== month - 1 ||
+    probe.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  if (match[4] !== undefined && (Number(match[4]) > 23 || Number(match[5]) > 59)) return null;
+  const schedule: ScheduleDate = {
+    isRecurring: false,
+    date: `${year}-${match[2]}-${match[3]}`,
+    ...(match[4] !== undefined ? { time: `${match[4]}:${match[5]}` } : {}),
+    string: ''
+  };
+  schedule.string = formatScheduleValue(schedule);
+  return schedule;
+}
+
+/**
+ * Fast-path parse of the canonical date grammar (`YYYY-MM-DD[THH:mm]`) plus
+ * the short dotted form `YY.MM.DD[ HH:mm]`, which is canonicalized to ISO.
+ */
+export function parseIsoScheduleValue(value: string): ScheduleDate | null {
+  const trimmed = value.trim();
+  const match = trimmed.match(ISO_DATE_TIME);
+  if (!match) return parseShortDottedScheduleValue(trimmed);
   return {
     isRecurring: false,
     date: match[1],
     ...(match[2] ? { time: match[2] } : {}),
-    string: value.trim()
+    string: trimmed
   };
 }
 
@@ -383,5 +432,19 @@ export function formatDurationValue(duration: Duration): string | null {
 }
 
 export function formatInlineField(key: string, value: string): string {
-  return `[${key}:: ${value}]`;
+  // Brackets, unless the value breaks them (a project named `R[x]` ends the
+  // field early); then parentheses if those read back exactly. Brackets and
+  // parentheses inside a value can pair up as Markdown links, so check by
+  // parsing rather than by looking for delimiter characters.
+  const bracket = `[${key}:: ${value}]`;
+  if (!/[[\]()]/.test(value)) return bracket;
+  for (const candidate of [bracket, `(${key}:: ${value})`]) {
+    const read = extractInlineFields(candidate);
+    const canonical = normalizeFieldKey(key);
+    const exact = read.rest.trim() === '' && (canonical
+      ? read.foreign.length === 0 && read.known[canonical] === value.trim()
+      : read.foreign.length === 1 && read.foreign[0] === candidate);
+    if (exact) return candidate;
+  }
+  return bracket;
 }

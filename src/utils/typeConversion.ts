@@ -4,7 +4,7 @@ export function toArray(value: string): string[] {
   try {
     // If the value is single-quoted, replace with double quotes
     const formattedValue = value.replace(/'/g, '"');
-    return JSON.parse(formattedValue);
+    return JSON.parse(formattedValue) as string[];
   } catch {
     throw new Error(`Failed to convert string to array: ${value}`);
   }

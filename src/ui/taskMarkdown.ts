@@ -48,7 +48,7 @@ export function taskMarkdown(node: HTMLElement, options: TaskMarkdownOptions) {
       // The API is a block renderer. A removable word joiner makes task
       // titles parse as paragraph content, as they do after a task checkbox
       // in a note ("1. ..." and "## ..." are literal title text).
-      return MarkdownRenderer.render(next.app!, (next.inline ? '\u2060' : '') + protectedCode.markdown,
+      return MarkdownRenderer.render(next.app, (next.inline ? '\u2060' : '') + protectedCode.markdown,
         host, next.sourcePath ?? '', owner);
     }).then(() => {
       if (current !== generation) return;

@@ -113,15 +113,15 @@ export class QuerySyncManager {
             const value = line.substring(indexOfFirstColon + 1).trim();
         
             if (key === 'priority') {
-                query.priorityQuery = JSON.parse(value);
+                query.priorityQuery = JSON.parse(value) as MultipleAttributeTaskQuery['priorityQuery'];
             } else if (key === 'project') {
-                query.projectQuery = JSON.parse(value);
+                query.projectQuery = JSON.parse(value) as MultipleAttributeTaskQuery['projectQuery'];
             } else if (key === 'label') {
-                query.labelQuery = JSON.parse(value);
+                query.labelQuery = JSON.parse(value) as MultipleAttributeTaskQuery['labelQuery'];
             } else if (key === 'completed') {
-                query.completedQuery = JSON.parse(value);
+                query.completedQuery = JSON.parse(value) as MultipleAttributeTaskQuery['completedQuery'];
             } else if (key === 'schedule') {
-                query.scheduleDateTimeQuery = JSON.parse(value);
+                query.scheduleDateTimeQuery = JSON.parse(value) as MultipleAttributeTaskQuery['scheduleDateTimeQuery'];
             } else if (key === 'file') {
                 query.filePathQuery = value.replace(/['"]+/g, '');
             } else if (key === 'display') {
@@ -131,7 +131,7 @@ export class QuerySyncManager {
                     ...this.listPresentation, [key]: parsePresentationValue(value)
                 });
             } else if (key === 'editMode') {
-                this.editMode = JSON.parse(value);
+                this.editMode = JSON.parse(value) as boolean;
             }
         }
     
@@ -147,7 +147,7 @@ export class QuerySyncManager {
         // offered to the user as a selectable label.
         const labels = this.plugin.cache.taskCache.database
             .getAllIndexValues('labels')
-            .reduce((acc: string[], val: unknown) => {
+            .reduce<string[]>((acc, val) => {
                 if (Array.isArray(val)) {
                     return acc.concat(
                         val.filter((v): v is string => typeof v === 'string')
@@ -177,9 +177,11 @@ export class QuerySyncManager {
 
     // Method to set default query values
     setDefaultQueryValues(query: MultipleAttributeTaskQuery) {
-        for (const key in this.defaultQuery) {
-            if (query[key] === undefined || query[key] === null) {
-                query[key] = this.defaultQuery[key];
+        const target = query as Record<string, unknown>;
+        const defaults = this.defaultQuery as Record<string, unknown>;
+        for (const key in defaults) {
+            if (target[key] === undefined || target[key] === null) {
+                target[key] = defaults[key];
             }
         }
         return query;
@@ -255,7 +257,7 @@ export class QuerySyncManager {
         };
         // A second control can change before the first save remounts the
         // renderer. Keep writes in order and match the last saved source.
-        const result = (this.pendingSave ? this.pendingSave.then(write) : write()).catch(err => {
+        const result = (this.pendingSave !== undefined ? this.pendingSave.then(write) : write()).catch(err => {
             logger.error(`Failed to write query block to ${path}: ${err}`);
             new Notice('TaskCard: failed to save the query block. Please try again.');
         });
@@ -274,7 +276,7 @@ export class QuerySyncManager {
     }
 
     toEditMode() {
-        this.updateTaskQueryToFile(this.taskQuery, true);
+        void this.updateTaskQueryToFile(this.taskQuery, true);
     }
 
     async getFilteredTasks(): Promise<PositionedObsidianTask[]> {

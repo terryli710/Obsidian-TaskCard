@@ -118,7 +118,7 @@
         if (parsedDuration) {
             duration = parsedDuration;
         } else {
-            new Notice(`[TaskCard] Invalid duration format: ${durationInputString}`);
+            new Notice(`TaskCard: invalid duration format: ${durationInputString}`);
             durationInputString = origDurationInputString;
             return;
         }

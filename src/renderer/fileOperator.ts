@@ -62,11 +62,20 @@ export class FileOperator {
   // a disk read when stale). The render path must stay off disk I/O: a disk
   // read yields to the event loop long enough for the browser to paint the
   // raw section HTML, which is the visible "blink" when a card re-renders
-  // after its own write-back. Writes use vault.process for atomic read-modify-write.
+  // after its own write-back. The task index refresh (PositionedTaskCache) also
+  // reads here: the index is not a write path, and Dataview builds its positions
+  // from Obsidian's cached content, so cachedRead is the content they refer to.
+  // Writes use vault.process for atomic read-modify-write.
   async getFileContentForDisplay(filePath: string): Promise<string | null> {
     const file = this.getMarkdownFile(filePath);
     if (!file) return null;
     return await this.app.vault.cachedRead(file);
+  }
+
+  async getFileLinesForDisplay(filePath: string): Promise<string[] | null> {
+    const content = await this.getFileContentForDisplay(filePath);
+    if (content == null) return null; // '' is a valid (empty) file
+    return content.split('\n');
   }
 
   async getMarkdownBetweenLinesForDisplay(
@@ -126,6 +135,37 @@ export class FileOperator {
       lines[lineNumber - 1] = newContent;
       return lines.join('\n');
     });
+  }
+
+  /**
+   * Replace individual lines inside one atomic vault.process. An edit applies
+   * only at its own (0-based) index, and only if that line still equals
+   * `expected` and `isSafe` (when given) accepts it against the latest lines.
+   * There is no relocation: a line that moved or changed is skipped, so an
+   * edit can never land on a different line with identical text. Returns the
+   * edits that were applied. A missing file applies nothing.
+   */
+  async replaceLines(
+    filePath: string,
+    edits: Array<{ line: number; expected: string; replacement: string }>,
+    isSafe?: (lines: string[], index: number) => boolean
+  ): Promise<Array<{ line: number; expected: string; replacement: string }>> {
+    const file = this.getMarkdownFile(filePath);
+    if (!file || edits.length === 0) return [];
+    let applied: Array<{ line: number; expected: string; replacement: string }> = [];
+    await this.app.vault.process(file, content => {
+      applied = [];
+      const lines = content.split('\n');
+      const original = [...lines];
+      for (const edit of edits) {
+        if (original[edit.line] !== edit.expected) continue;
+        if (isSafe && isSafe(original, edit.line) === false) continue;
+        lines[edit.line] = edit.replacement;
+        applied.push(edit);
+      }
+      return applied.length === 0 ? content : lines.join('\n');
+    });
+    return applied;
   }
 
   getAllFilesAndFolders(): string[] {

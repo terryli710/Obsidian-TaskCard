@@ -138,6 +138,28 @@ describe('FileOperator', () => {
       ).resolves.toBeNull();
     });
 
+    it('getFileLinesForDisplay returns lines via cachedRead, not vault.read', async () => {
+      const readSpy = jest.spyOn(vault, 'read');
+      // the mock's cachedRead delegates to read; stub it so read stays untouched
+      const cachedReadSpy = jest
+        .spyOn(vault, 'cachedRead')
+        .mockImplementation(async () => DOC);
+      await expect(
+        fileOperator.getFileLinesForDisplay(FILE_PATH)
+      ).resolves.toEqual(DOC_LINES);
+      expect(cachedReadSpy).toHaveBeenCalledTimes(1);
+      expect(readSpy).not.toHaveBeenCalled();
+    });
+
+    it('getFileLinesForDisplay returns null for a missing file or a folder', async () => {
+      await expect(
+        fileOperator.getFileLinesForDisplay('missing.md')
+      ).resolves.toBeNull();
+      await expect(
+        fileOperator.getFileLinesForDisplay('notes')
+      ).resolves.toBeNull();
+    });
+
     it('getMarkdownBetweenLinesForDisplay matches the fresh-read variant (0-based, end-exclusive)', async () => {
       await expect(
         fileOperator.getMarkdownBetweenLinesForDisplay(FILE_PATH, 3, 6)
@@ -304,10 +326,75 @@ describe('FileOperator', () => {
       const process = vault.process;
       vault.process = async (file: any, transform: any) => {
         vault.__setFile(FILE_PATH, changed);
-        return process(file, transform);
+        return process.call(vault, file, transform);
       };
       await fileOperator.updateFile(FILE_PATH, '- [x] first task #TaskCard', 1, 2);
       expect(vault.__getContent(FILE_PATH)).toBe(changed.replace('- [ ] first task', '- [x] first task'));
+    });
+  });
+
+  describe('replaceLines', () => {
+    const edit = (line: number, expected: string, replacement: string) => ({ line, expected, replacement });
+    const concurrently = (content: string) => {
+      const process = vault.process;
+      vault.process = async (file: any, transform: any) => {
+        vault.__setFile(FILE_PATH, content);
+        return process.call(vault, file, transform);
+      };
+    };
+
+    it('replaces lines at their indexes and returns the applied edits', async () => {
+      const edits = [edit(1, DOC_LINES[1], 'A'), edit(6, 'last line', 'Z')];
+      await expect(fileOperator.replaceLines(FILE_PATH, edits)).resolves.toEqual(edits);
+      expect(vault.__getContent(FILE_PATH).split('\n')).toEqual(
+        ['# Header', 'A', 'some text', DOC_LINES[3], DOC_LINES[4], DOC_LINES[5], 'Z']
+      );
+    });
+
+    it('never relocates: an insertion above skips the edit', async () => {
+      concurrently('inserted\n' + DOC);
+      await expect(
+        fileOperator.replaceLines(FILE_PATH, [edit(1, DOC_LINES[1], 'A')])
+      ).resolves.toEqual([]);
+      expect(vault.__getContent(FILE_PATH)).toBe('inserted\n' + DOC);
+    });
+
+    it('skips a concurrently edited line while applying the others', async () => {
+      concurrently(DOC.replace(DOC_LINES[1], 'edited elsewhere'));
+      const applied = await fileOperator.replaceLines(FILE_PATH, [
+        edit(1, DOC_LINES[1], 'A'),
+        edit(3, DOC_LINES[3], 'B')
+      ]);
+      expect(applied).toHaveLength(1);
+      expect(vault.__getContent(FILE_PATH)).toBe(
+        DOC.replace(DOC_LINES[1], 'edited elsewhere').replace(DOC_LINES[3], 'B')
+      );
+    });
+
+    it('does not move an edit onto an identical twin line', async () => {
+      vault.__setFile(FILE_PATH, 'same\nsame');
+      concurrently('changed\nsame');
+      const applied = await fileOperator.replaceLines(FILE_PATH, [edit(0, 'same', 'FIRST')]);
+      expect(applied).toEqual([]);
+      expect(vault.__getContent(FILE_PATH)).toBe('changed\nsame');
+    });
+
+    it('skips an edit the validator rejects against the latest lines', async () => {
+      const isSafe = jest.fn((lines: string[], index: number) => index !== 3);
+      const applied = await fileOperator.replaceLines(
+        FILE_PATH,
+        [edit(1, DOC_LINES[1], 'A'), edit(3, DOC_LINES[3], 'B')],
+        isSafe
+      );
+      expect(applied).toHaveLength(1);
+      expect(isSafe).toHaveBeenCalledWith(DOC_LINES, 3);
+      expect(vault.__getContent(FILE_PATH)).toBe(DOC.replace(DOC_LINES[1], 'A'));
+    });
+
+    it('leaves content unchanged when nothing applies, and returns [] for a missing file', async () => {
+      await expect(fileOperator.replaceLines(FILE_PATH, [edit(1, 'gone', 'x')])).resolves.toEqual([]);
+      expect(vault.__getContent(FILE_PATH)).toBe(DOC);
+      await expect(fileOperator.replaceLines('missing.md', [edit(0, 'a', 'b')])).resolves.toEqual([]);
     });
   });
 

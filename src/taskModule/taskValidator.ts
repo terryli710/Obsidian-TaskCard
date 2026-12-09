@@ -3,7 +3,7 @@ import { escapeRegExp, hasIndicatorTag } from '../utils/regexUtils';
 import { ObsidianTask } from './task';
 import { camelToKebab } from '../utils/stringCaseConverter';
 import { parseTaskLine } from '../utils/taskLine';
-import { protectMarkdownSyntax } from '../utils/markdownSyntax';
+import { findLegacyAttributeMatches, findV1HiddenSpan } from './legacyNotation';
 
 export type SpanElements = Record<keyof ObsidianTask, HTMLElement>;
 
@@ -25,6 +25,8 @@ export class TaskValidator {
     /<span( class="[^"]+")? style="display:none">(.*?)<\/span>/;
   private markdownTaskPattern: RegExp = /^\s*- \[[^\]]\]\s/;
   private indicatorTag: string;
+  private rawStartingNotation: string;
+  private rawEndingNotation: string;
   private startingNotation: string;
   private endingNotation: string;
   private markdownSuffix: string;
@@ -38,6 +40,8 @@ export class TaskValidator {
       // escapes internally, so pre-escaping here would double-escape any
       // indicator tag containing a regex metacharacter.
       this.indicatorTag = settings.parsingSettings.indicatorTag;
+      this.rawStartingNotation = settings.parsingSettings.markdownStartingNotation;
+      this.rawEndingNotation = settings.parsingSettings.markdownEndingNotation;
       this.startingNotation = escapeRegExp(
         settings.parsingSettings.markdownStartingNotation
       );
@@ -78,19 +82,16 @@ export class TaskValidator {
     return /\s\^[A-Za-z0-9-]+\s*$/.test(taskMarkdown.split('\n', 1)[0]);
   }
 
-  /** Legacy v1 notations that a rewrite should migrate away from. */
+  /**
+   * Legacy v1 notations that a rewrite should migrate away from. Uses the
+   * parser's own detection, so literal text (code spans, highlights, comments)
+   * that merely looks like legacy notation is not reported.
+   */
   hasLegacyNotation(taskMarkdown: string): boolean {
     if (typeof taskMarkdown !== 'string') return false;
     const line = taskMarkdown.split('\n', 1)[0];
-    const legacyAttrPattern = new RegExp(
-      `${this.startingNotation}.*?${this.endingNotation}`
-    );
-    return [this.spanElementPattern, legacyAttrPattern].some(pattern => {
-      return [...line.matchAll(new RegExp(pattern.source, 'g'))].some(match => {
-        const withoutCandidate = line.slice(0, match.index) + ' '.repeat(match[0].length) + line.slice(match.index + match[0].length);
-        return !protectMarkdownSyntax(withoutCandidate).contains(match.index);
-      });
-    });
+    return findV1HiddenSpan(line) !== null ||
+      findLegacyAttributeMatches(line, this.rawStartingNotation, this.rawEndingNotation).length > 0;
   }
 
   private getAttributePattern(): RegExp {

@@ -26,12 +26,17 @@ export interface ValueSuggestionOptions {
   includeDefaults?: boolean;
 }
 
-export const PRIORITY_OPTIONS = [
+interface PriorityOption {
+  readonly canonical: 'highest' | 'high' | 'medium' | 'low';
+  readonly aliases: readonly string[];
+}
+
+export const PRIORITY_OPTIONS: readonly PriorityOption[] = [
   { canonical: 'highest', aliases: ['highest', 'p1', '1'] },
   { canonical: 'high', aliases: ['high', 'p2', '2'] },
   { canonical: 'medium', aliases: ['medium', 'med', 'p3', '3'] },
   { canonical: 'low', aliases: ['low', 'lowest', 'none', 'p4', '4'] }
-] as const;
+];
 
 export const REPEAT_OPTIONS = [
   'every day',

@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { taskIndexKey } from '../taskModule/task';
     import type { PositionedObsidianTask } from '../taskModule/task';
     import StaticTaskItem from './StaticTaskItem.svelte';
     import type TaskCardPlugin from '..';
@@ -19,7 +20,7 @@
                 <h4 class="group-heading"><span class="group-label">{group.label}</span><span class="group-count" title="Tasks in this category">{group.tasks.length}</span></h4>
             {/if}
             <ul class="task-rows contain-task-list has-list-bullet">
-                {#each group.tasks as taskItem (taskItem.id)}
+                {#each group.tasks as taskItem (taskIndexKey(taskItem))}
                     <StaticTaskItem {taskItem} {plugin} compact={true} on:completionChange />
                 {/each}
             </ul>

@@ -3,9 +3,9 @@
 // cache, parser and indexed database real; stub only UI adapter boundaries.
 jest.mock('../src/renderer/index', () => ({ TaskCardRenderManager: class {}, StaticTaskListRenderManager: class {} }));
 jest.mock('../src/renderer/StaticTaskListRenderer', () => ({}));
-jest.mock('obsidian-dataview', () => ({ getAPI: jest.fn() }));
+jest.mock('../src/utils/dataviewApi', () => ({ getDataviewApi: jest.fn() }));
 import { App, TFile } from 'obsidian';
-import { getAPI } from 'obsidian-dataview';
+import { getDataviewApi as getAPI } from '../src/utils/dataviewApi';
 import TaskCardPlugin from '../src/index';
 
 const row = (path: string, text: string) => ({ path, status: ' ', text,
@@ -31,7 +31,7 @@ test.each(['', ' ^tc-stable'])('rename event removes old-path query rows for tas
   app.vault.__setFile(newPath, `- [ ] ${text}`);
   // Dataview updates the page path before the nested task.path payload.
   values = [row(oldPath, text)];
-  const read = jest.spyOn(plugin.fileOperator, 'getFileLines');
+  const read = jest.spyOn(plugin.fileOperator, 'getFileLinesForDisplay');
   app.metadataCache.trigger('dataview:metadata-change', 'rename', Object.assign(new TFile(), { path: newPath }), oldPath);
   // Dataview emits synchronously, but cache refresh reads/parses asynchronously.
   for (let attempt = 0; attempt < 30; attempt++) {
@@ -66,8 +66,8 @@ test('a delayed refresh cannot revive the old path and still commits unrelated f
   let startedRead: () => void;
   const started = new Promise<void>(resolve => { startedRead = resolve; });
   const delayed = new Promise<string[]>(resolve => { releaseRead = resolve; });
-  const read = plugin.fileOperator.getFileLines.bind(plugin.fileOperator);
-  plugin.fileOperator.getFileLines = async path => {
+  const read = plugin.fileOperator.getFileLinesForDisplay.bind(plugin.fileOperator);
+  plugin.fileOperator.getFileLinesForDisplay = async path => {
     const lines = await read(path);
     if (path === oldPath) {
       startedRead();

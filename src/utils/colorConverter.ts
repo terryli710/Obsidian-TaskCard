@@ -57,7 +57,7 @@ function validHEX(HEX: HEX): boolean {
   }
 }
 
-export function stringToColor(str) {
+export function stringToColor(str: string) {
   let hash = 0;
   for (let i = 0; i < str.length; i++) {
     hash = str.charCodeAt(i) + ((hash << 5) - hash);
@@ -85,12 +85,12 @@ export function HSLToRGB(HSL: HSL): RGB {
   let h = HSL.h / 360;
   let s = HSL.s / 100;
   let l = HSL.l / 100;
-  let r, g, b;
+  let r: number, g: number, b: number;
 
   if (s === 0) {
     r = g = b = l;
   } else {
-    const hue2RGB = (p, q, t) => {
+    const hue2RGB = (p: number, q: number, t: number): number => {
       if (t < 0) t += 1;
       if (t > 1) t -= 1;
       if (t < 1 / 6) return p + (q - p) * 6 * t;

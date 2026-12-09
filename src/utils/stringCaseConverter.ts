@@ -31,7 +31,7 @@ export function kebabToCamel(kebabCase: string) {
   }
 
   // Replace rest of the hyphenated letters
-  result = result.replace(/-([a-z])/g, (_, letter) => letter.toUpperCase());
+  result = result.replace(/-([a-z])/g, (_: string, letter: string) => letter.toUpperCase());
 
   return result;
 }

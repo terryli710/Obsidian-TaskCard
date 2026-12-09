@@ -31,6 +31,12 @@ const options = {
   define: {
     'process.env.NODE_ENV': `"${process.env.NODE_ENV}"`
   },
+  // markdown-it only imports decodeHTML from 'entities', but the package
+  // entry also pulls in the ~23 KB HTML encoding table, which nothing uses.
+  // Point the bare specifier at the decoder module that defines decodeHTML.
+  alias: {
+    entities: 'entities/lib/decode.js'
+  },
   external: [
     'obsidian',
     'electron',

@@ -1,7 +1,7 @@
-import MarkdownIt from 'markdown-it';
+import { blockStructureParser } from './markdownBlocks';
 import { parseTaskLine } from './taskLine';
 
-const blocks = new MarkdownIt();
+const blocks = blockStructureParser();
 const blank = (text: string) => text.replace(/[^\r\n]/g, ' ');
 
 /** Locate actual source list items, retaining UTF-16 line/column geometry.
@@ -24,9 +24,9 @@ export function markdownSourceContext(lines: readonly string[]) {
   const updateBlocks = (visible: string) => {
     const tokens = blocks.parse(visible, {});
     inlineBlocks = tokens.filter(token => token.type === 'inline' && token.map)
-      .map(token => ({ from: starts[token.map![0]], to: starts[token.map![1]] ?? source.length }));
+      .map(token => ({ from: starts[token.map[0]], to: starts[token.map[1]] ?? source.length }));
     code = tokens.filter(token => (token.type === 'fence' || token.type === 'code_block') && token.map)
-      .map(token => ({ from: starts[token.map![0]], to: starts[token.map![1]] ?? source.length }));
+      .map(token => ({ from: starts[token.map[0]], to: starts[token.map[1]] ?? source.length }));
   };
   updateBlocks(source);
 

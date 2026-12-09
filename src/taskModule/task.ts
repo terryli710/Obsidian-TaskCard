@@ -1,19 +1,24 @@
-import type { Static } from 'runtypes';
-import { String } from 'runtypes';
 import { v4 as uuidv4 } from 'uuid';
 import { Project } from './project';
 import { TaskDisplayParams } from '../renderer/postProcessor';
 import type { SyncMappings } from '../api/syncTypes';
+import type { SourceLineState } from './taskLinePatch';
 
-export const DateOnly = String.withConstraint((s) =>
-  /^\d{4}-\d{2}-\d{2}$/.test(s)
-);
-export const TimeOnly = String.withConstraint((s) => /^\d{2}:\d{2}$/.test(s));
+// Shape checks only (no calendar validation). Plain guards instead of a
+// runtime-types library keep about 32 KB out of main.js.
+export const DateOnly = {
+  guard: (value: unknown): value is string =>
+    typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
+};
+export const TimeOnly = {
+  guard: (value: unknown): value is string =>
+    typeof value === 'string' && /^\d{2}:\d{2}$/.test(value)
+};
 
 export type ScheduleDate = {
   isRecurring: boolean;
-  date: Static<typeof DateOnly>;
-  time?: Static<typeof TimeOnly> | null;
+  date: string;
+  time?: string | null;
   string?: string;
   timezone?: string | null;
 };
@@ -54,12 +59,17 @@ export interface TaskProperties {
     foreignFields?: string[];
     /** Source identity/concurrency and Markdown presentation, never written as fields. */
     sourceMarkdown?: string;
+    /** parsed field state of the source line, used to patch it in place */
+    sourceLineState?: SourceLineState;
     sourceTaskPrefix?: string;
+    sourceBlockId?: string;
     sourceTaskStatus?: string;
     sourceTaskCompleted?: boolean;
     sourceDescription?: string;
     sourceDescriptionMarkdown?: string;
-    [key: string]: any;
+    /** the parse consumed legacy v1 notation (hidden span or `%%*`); never written */
+    parsedLegacyNotation?: boolean;
+    [key: string]: unknown;
   };
 }
 
@@ -88,14 +98,18 @@ export class ObsidianTask implements TaskProperties {
     syncMappings?: SyncMappings | null;
     foreignFields?: string[];
     sourceMarkdown?: string;
+    sourceLineState?: SourceLineState;
     sourceTaskPrefix?: string;
+    sourceBlockId?: string;
     sourceTaskStatus?: string;
     sourceTaskCompleted?: boolean;
     sourceDescription?: string;
     sourceDescriptionMarkdown?: string;
-    [key: string]: any;
+    /** the parse consumed legacy v1 notation (hidden span or `%%*`); never written */
+    parsedLegacyNotation?: boolean;
+    [key: string]: unknown;
   };
-  
+
   constructor(props?: Partial<ObsidianTask>) {
     this.id = props?.id || uuidv4();
     this.content = props?.content || '';
@@ -184,7 +198,7 @@ export class ObsidianTask implements TaskProperties {
     return !!(this.recurrence && this.recurrence.trim());
   }
 
-  setTaskDisplayParams(key: string, value: any): void {
+  setTaskDisplayParams(key: string, value: unknown): void {
     this.metadata.taskDisplayParams = {
       ...this.metadata.taskDisplayParams,
       [key]: value
@@ -211,6 +225,11 @@ export interface DocPosition {
   filePath: string,
   start: TextPosition,
   end: TextPosition,
+}
+
+/** Query index key: one entry per task line, so duplicate block ids coexist. */
+export function taskIndexKey(task: { docPosition: DocPosition }): string {
+  return `${task.docPosition.filePath}\u0000${task.docPosition.start.line}`;
 }
 
 

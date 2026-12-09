@@ -63,7 +63,7 @@ function mergeObjects(
     } else if (Array.isArray(nextValue)) {
       // Copied rather than aliased so later mutation of the merged settings
       // cannot write back into the caller's defaults or the loaded data.
-      out[key] = nextValue.map((entry) =>
+      out[key] = nextValue.map((entry: unknown) =>
         isPlainObject(entry) ? mergeObjects({}, entry) : entry
       );
     } else {

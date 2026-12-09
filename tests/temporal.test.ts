@@ -1,4 +1,5 @@
 import moment from 'moment';
+import { parseIsoScheduleValue } from '../src/taskModule/fieldSyntax';
 import {
   inputHasExplicitTime,
   parseScheduleInput
@@ -108,5 +109,41 @@ describe('48-hour hybrid presentation', () => {
     expect(
       getTemporalStatus(dayOnly, null, false, moment('2026-07-12T00:00'))
     ).toBe('past-incomplete');
+  });
+});
+
+describe('short dotted YY.MM.DD dates', () => {
+  it('canonicalizes to ISO', () => {
+    expect(parseScheduleInput('26.08.10')).toEqual({
+      isRecurring: false,
+      date: '2026-08-10',
+      string: '2026-08-10'
+    });
+  });
+
+  it('accepts an optional time after a space or T', () => {
+    expect(parseScheduleInput('26.08.10 09:30')).toMatchObject({
+      date: '2026-08-10',
+      time: '09:30',
+      string: '2026-08-10T09:30'
+    });
+    expect(parseScheduleInput('26.08.10T23:59')?.time).toBe('23:59');
+  });
+
+  it('rejects impossible calendar dates and times', () => {
+    expect(parseIsoScheduleValue('26.02.30')).toBeNull();
+    expect(parseIsoScheduleValue('26.13.01')).toBeNull();
+    expect(parseIsoScheduleValue('26.08.10 24:00')).toBeNull();
+  });
+
+  it('accepts a real leap day only in leap years', () => {
+    expect(parseIsoScheduleValue('28.02.29')?.date).toBe('2028-02-29');
+    expect(parseIsoScheduleValue('27.02.29')).toBeNull();
+  });
+
+  it('does not accept other dotted shapes', () => {
+    expect(parseIsoScheduleValue('2026.08.10')).toBeNull();
+    expect(parseIsoScheduleValue('8.10')).toBeNull();
+    expect(parseIsoScheduleValue('26.8.10')).toBeNull();
   });
 });

@@ -76,4 +76,38 @@ describe('getLineNumbersOfListItem', () => {
       endLine: 4
     });
   });
+
+  it('spans blank lines inside a loose task description (issue #6), via data-line', () => {
+    const content = [
+      '- [ ] Loose parent #TaskCard ^tc-tmloo1',
+      '    - [ ] Loose child one',
+      '',
+      '    - [ ] Loose child two'
+    ].join('\n');
+    const ul = {
+      children: [{ innerHTML: 'x', getAttribute: (n: string) => (n === 'data-line' ? '0' : null) }]
+    } as unknown as HTMLElement;
+    expect(getLineNumbersOfListItem(ul, 0, content)).toEqual({ startLine: 0, endLine: 4 });
+  });
+
+  it('spans blank lines inside a loose task description in the fallback path', () => {
+    // the rendered HTML of the first item hides the blank line
+    const ul = fakeUl(['Loose parent<br>- [ ] one<br>- [ ] two', 'task two']);
+    const content = [
+      '- [ ] Loose parent #TaskCard',
+      '    - [ ] one',
+      '',
+      '    - [ ] two',
+      '',
+      '- [ ] task two'
+    ].join('\n');
+    expect(getLineNumbersOfListItem(ul, 0, content)).toEqual({ startLine: 0, endLine: 4 });
+    expect(getLineNumbersOfListItem(ul, 1, content)).toEqual({ startLine: 5, endLine: 6 });
+  });
+
+  it('advances past a task item with a lazy continuation line in the fallback path', () => {
+    const ul = fakeUl(['Plain<br>- nested<br>lazy', 'Card']);
+    const content = ['- [ ] Plain', '  - nested  ', 'lazy', '- [ ] Card #TaskCard'].join('\n');
+    expect(getLineNumbersOfListItem(ul, 1, content)).toEqual({ startLine: 3, endLine: 4 });
+  });
 });

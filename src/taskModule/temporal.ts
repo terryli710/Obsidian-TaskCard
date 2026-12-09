@@ -1,4 +1,4 @@
-import Sugar from 'sugar';
+import { SugarDate } from '../utils/sugarDate';
 import { formatScheduleValue, parseIsoScheduleValue } from './fieldSyntax';
 import type { ScheduleDate } from './task';
 
@@ -45,11 +45,11 @@ export function parseScheduleInput(rawValue: string): ScheduleDate | null {
       (namedTime.index ?? 0) + namedTime[0].length
     )}`.trim();
     if (dayExpression) {
-      const parsedDay = Sugar.Date.create(dayExpression);
-      if (parsedDay && Sugar.Date.isValid(parsedDay)) {
+      const parsedDay = SugarDate.create(dayExpression);
+      if (parsedDay && SugarDate.isValid(parsedDay)) {
         const schedule = {
           isRecurring: false,
-          date: Sugar.Date.format(parsedDay, '{yyyy}-{MM}-{dd}'),
+          date: SugarDate.format(parsedDay, '{yyyy}-{MM}-{dd}'),
           time: namedTime[1].toLowerCase() === 'midnight' ? '00:00' : '12:00'
         } as ScheduleDate;
         schedule.string = formatScheduleValue(schedule);
@@ -58,14 +58,14 @@ export function parseScheduleInput(rawValue: string): ScheduleDate | null {
     }
   }
 
-  const parsed = Sugar.Date.create(value);
-  if (!parsed || !Sugar.Date.isValid(parsed)) return null;
+  const parsed = SugarDate.create(value);
+  if (!parsed || !SugarDate.isValid(parsed)) return null;
 
   const schedule = {
     isRecurring: false,
-    date: Sugar.Date.format(parsed, '{yyyy}-{MM}-{dd}'),
+    date: SugarDate.format(parsed, '{yyyy}-{MM}-{dd}'),
     ...(inputHasExplicitTime(value)
-      ? { time: Sugar.Date.format(parsed, '{HH}:{mm}') }
+      ? { time: SugarDate.format(parsed, '{HH}:{mm}') }
       : {})
   } as ScheduleDate;
 
