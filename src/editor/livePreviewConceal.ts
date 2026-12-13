@@ -190,6 +190,48 @@ class FieldWidget extends WidgetType {
   }
 }
 
+const COMPLETED_LINE = /^[\s>]*(?:[-*+]|\d+[.)])\s+\[[xX]\]\s+/;
+const LABEL = /\s#[^\s#]+/g;
+
+/**
+ * The pieces of a completed task line that each get their own strike: the
+ * title, every label, and any inline field this plugin does not render.
+ * Obsidian strikes the whole editor line, but that line skips the metadata
+ * widgets and leaves a dash in every space between them. Whitespace around a
+ * piece, concealed text and known fields (their widgets strike themselves)
+ * are therefore left out. Null when the task is not completed.
+ */
+export function getCompletedStrikeSpans(
+  lineText: string,
+  plan: TaskCardConcealPlan
+): Array<{ from: number; to: number }> | null {
+  const start = COMPLETED_LINE.exec(lineText)?.[0].length;
+  if (start === undefined) return null;
+
+  const skipped = [...plan.fields, ...plan.hiddenFields, plan.indicatorTag, plan.blockId].filter((span) => !!span);
+  const isSkipped = (from: number) => skipped.some((span) => from >= span.from && from < span.to);
+  const ownPiece = [
+    ...findInlineFieldSpans(lineText),
+    ...[...lineText.matchAll(LABEL)].map((match) => ({ from: match.index + 1, to: match.index + match[0].length }))
+  ].filter((span) => span.from >= start && !isSkipped(span.from));
+
+  const pieces: Array<{ from: number; to: number }> = [];
+  const add = (from: number, to: number) => {
+    const text = lineText.slice(from, to);
+    if (!text.trim()) return;
+    pieces.push({ from: from + text.length - text.trimStart().length, to: from + text.trimEnd().length });
+  };
+  let at = start;
+  for (const span of [...skipped, ...ownPiece].sort((a, b) => a.from - b.from)) {
+    if (span.from < at) continue;
+    add(at, span.from);
+    if (!isSkipped(span.from)) add(span.from, span.to);
+    at = span.to;
+  }
+  add(at, lineText.length);
+  return pieces;
+}
+
 interface DecorationSpan {
   from: number;
   to: number;
@@ -213,11 +255,20 @@ function collectLineDecorationSpans(
 
   const spans: DecorationSpan[] = [];
 
-  if (plan.priorityClass) {
+  const strikes = getCompletedStrikeSpans(lineText, plan);
+  const lineClass = [plan.priorityClass, strikes && 'taskcard-lp-done'].filter(Boolean).join(' ');
+  if (lineClass) {
     spans.push({
       from: lineFrom,
       to: lineFrom,
-      decoration: Decoration.line({ attributes: { class: plan.priorityClass } })
+      decoration: Decoration.line({ attributes: { class: lineClass } })
+    });
+  }
+  for (const strike of strikes ?? []) {
+    spans.push({
+      from: lineFrom + strike.from,
+      to: lineFrom + strike.to,
+      decoration: Decoration.mark({ class: 'taskcard-lp-strike' })
     });
   }
 

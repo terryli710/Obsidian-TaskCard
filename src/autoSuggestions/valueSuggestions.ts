@@ -1,5 +1,5 @@
 import { moment } from '../utils/obsidianMoment';
-import parse from 'parse-duration';
+import { parseDurationMinutes } from '../utils/duration';
 import type { Project } from '../taskModule/project';
 import { formatDurationValue, formatScheduleValue } from '../taskModule/fieldSyntax';
 import { parseRecurrenceRule } from '../taskModule/recurrence';
@@ -77,17 +77,10 @@ export function parseDurationInputValue(rawQuery: string): Duration | null {
     return { hours, minutes };
   }
 
-  // parse-duration interprets a bare number as milliseconds. In TaskCard's
-  // guided editor a bare number consistently means minutes instead.
+  // a bare number is minutes, kept as typed ("90" stays 90m, not 1h30m)
   const isBareNumber = /^\d+(?:\.\d+)?$/.test(query);
-  const parsedMinutes = isBareNumber ? parse(`${query}m`, 'm') : parse(query, 'm');
-  if (
-    parsedMinutes === null ||
-    parsedMinutes === undefined ||
-    Number.isNaN(parsedMinutes)
-  ) {
-    return null;
-  }
+  const parsedMinutes = parseDurationMinutes(query);
+  if (parsedMinutes === null) return null;
 
   const minutes = Math.round(parsedMinutes);
   if (minutes <= 0) return null;

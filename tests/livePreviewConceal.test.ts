@@ -7,6 +7,7 @@ import {
 } from '../src/taskModule/fieldSyntax';
 import {
   buildDecorationsForLines,
+  getCompletedStrikeSpans,
   getTaskCardConcealPlan
 } from '../src/editor/livePreviewConceal';
 
@@ -127,6 +128,45 @@ describe('Live Preview conceal helpers', () => {
       expect(plan!.priorityClass).toBe(expectedClass);
     }
   );
+});
+
+describe('completed task strike', () => {
+  const struck = (line: string) =>
+    getCompletedStrikeSpans(line, getTaskCardConcealPlan(line, 'TaskCard')!)?.map(span => line.slice(span.from, span.to)) ?? null;
+
+  it.each([
+    ['title, labels and metadata', '- [x] Book the transfer #travel #TaskCard #home [priority:: high] [due:: 2026-12-11] [project:: Japan Trip] ^tc-done01',
+      ['Book the transfer', '#travel', '#home']],
+    ['nested and uppercase', '\t- [X] Return the books #TaskCard ^tc-done02', ['Return the books']],
+    ['numbered list', '12. [x] Return the books #TaskCard', ['Return the books']],
+    ['title after the metadata', '- [x] #TaskCard [due:: 2026-12-11] Return the books', ['Return the books']],
+    ['a field TaskCard does not render', '- [x] Read [[Note#Part|it]] #TaskCard [noted:: 2026-12-07] [project:: Home]',
+      ['Read [[Note#Part|it]]', '[noted:: 2026-12-07]']]
+  ])('strikes each piece and no space between them: %s', (_name, line, expected) => {
+    expect(struck(line)).toEqual(expected);
+  });
+
+  it('leaves open and custom statuses to Obsidian', () => {
+    expect(struck('- [ ] Open #TaskCard')).toBeNull();
+    expect(struck('- [-] Cancelled #TaskCard')).toBeNull();
+  });
+
+  it('adds the line class and the strikes in document order', () => {
+    const line = '- [x] Book it #travel #TaskCard [priority:: high] [due:: 2026-12-11] ^tc-done03';
+    const found: Array<[string, string]> = [];
+    buildDecorationsForLines([{ text: line, from: 0 }], 'TaskCard').between(0, line.length, (from, to, value) => {
+      found.push([line.slice(from, to), value.spec.class ?? value.spec.attributes?.class ?? 'widget']);
+    });
+    expect(found).toEqual([
+      ['', 'taskcard-lp-priority-2 taskcard-lp-done'],
+      ['Book it', 'taskcard-lp-strike'],
+      ['#travel', 'taskcard-lp-strike'],
+      ['#TaskCard', 'widget'],
+      ['[priority:: high]', 'widget'],
+      ['[due:: 2026-12-11]', 'widget'],
+      ['^tc-done03', 'widget']
+    ]);
+  });
 });
 
 describe('buildDecorationsForLines (real RangeSetBuilder path)', () => {

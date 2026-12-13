@@ -1,4 +1,4 @@
-import parseDuration from 'parse-duration';
+import { parseDurationMinutes } from '../utils/duration';
 import { RRule } from 'rrule';
 import { ObsidianTask, Priority, ScheduleDate, Duration } from '../taskModule/task';
 import { Project } from '../taskModule/project';
@@ -56,10 +56,8 @@ function parseScheduleValue(value: string): ScheduleDate | null {
 }
 
 function parseDurationValue(value: string): Duration | null {
-  const minutes = parseDuration(value, 'm');
-  if (minutes === null || minutes === undefined || Number.isNaN(minutes)) {
-    return null;
-  }
+  const minutes = parseDurationMinutes(value);
+  if (minutes === null) return null;
 
   const totalMinutes = Number(minutes);
   if (totalMinutes <= 0) return null;

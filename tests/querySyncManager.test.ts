@@ -19,11 +19,16 @@ function makePlugin() {
         database: {
           // real index keys are each task's labels joined with ','
           // (cache.ts createIndex('labels', ...)): '' = no labels
-          getAllIndexValues: jest.fn(() => [
-            '#work,#urgent',
-            '#urgent',
-            ''
-          ])
+          getAllIndexValues: jest.fn((field: string) =>
+            field === 'project'
+              ? // project index keys are task project names ('' = none)
+                ['Friends', '', 'Work']
+              : [
+                  '#work,#urgent',
+                  '#urgent',
+                  ''
+                ]
+          )
         },
         queryTasks: jest.fn(async () => [])
       }
@@ -364,8 +369,35 @@ describe('QuerySyncManager.getOptions', () => {
     // comma-joined index keys are split, de-duplicated, and the empty key
     // (tasks with no labels) is dropped
     expect(options.labelOptions).toEqual(['#work', '#urgent']);
-    // projects come from the settings store (defaults are an empty array)
-    expect(options.projectOptions).toEqual([]);
+    // no registered projects (settings default), so only the projects
+    // found on Markdown tasks, sorted, empty key dropped
+    expect(options.projectOptions.map((p) => p.name)).toEqual(['Friends', 'Work']);
+    expect(options.projectOptions[0]).toMatchObject({ id: '', name: 'Friends' });
+  });
+
+  it('lists registered projects first, then projects that exist only on Markdown tasks', () => {
+    const { SettingStore, DefaultSettings } = jest.requireActual('../src/settings');
+    const WORK = { id: 'p1', name: 'Work', color: '#ff0000' };
+    SettingStore.set({
+      ...DefaultSettings,
+      userMetadata: { ...DefaultSettings.userMetadata, projects: [WORK] }
+    });
+    try {
+      const plugin = makePlugin();
+      const manager = makeManager('', plugin);
+      const options = manager.getOptions();
+      expect(options.projectOptions.map((p) => p.name)).toEqual(['Work', 'Friends']);
+      expect(options.projectOptions[0]).toEqual(WORK);
+
+      // a project that appears on a task later shows after a refresh
+      plugin.cache.taskCache.database.getAllIndexValues.mockImplementation((field: string) =>
+        field === 'project' ? ['Friends', 'Book club'] : []
+      );
+      manager.refreshOptions();
+      expect(manager.options.projectOptions.map((p) => p.name)).toEqual(['Work', 'Book club', 'Friends']);
+    } finally {
+      SettingStore.set(DefaultSettings);
+    }
   });
 
   it('refreshOptions re-reads label values from the database', () => {

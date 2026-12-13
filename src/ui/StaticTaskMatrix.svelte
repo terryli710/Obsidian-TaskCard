@@ -119,6 +119,10 @@
         box-sizing: border-box;
     }
 
+    .static-task-matrix {
+        container: taskcard-matrix / inline-size;
+    }
+
     .matrix-container {
         display: grid;
         grid-template-columns: 1fr 1fr;
@@ -149,6 +153,24 @@
     .category.do,
     .category.delegate {
         border-right: 1px solid var(--background-modifier-border);
+    }
+
+    /* Phones and narrow panes: two columns leave about ten characters per
+       title, so the quadrants stack in priority order instead. */
+    @container taskcard-matrix (max-width: 520px) {
+        .matrix-container {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        .category.do,
+        .category.delegate {
+            border-right: none;
+        }
+
+        .category.delegate {
+            padding-bottom: 8px;
+            border-bottom: 1px solid var(--background-modifier-border);
+        }
     }
 
     .category-head {

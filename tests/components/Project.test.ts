@@ -232,3 +232,166 @@ describe('Project', () => {
     expect(container.querySelector('.project-popup')).toBeNull();
   });
 });
+
+describe('Project picker: Markdown-only projects and creating a project', () => {
+  const FRIENDS = { id: '', name: 'Friends', color: '#36abae' };
+
+  function makePickerManager(project: any, markdownNames: unknown[] = [], created: any = null) {
+    const manager: any = makeSyncManager(project);
+    manager.plugin.cache = {
+      taskCache: { database: { getAllIndexValues: jest.fn(() => markdownNames) } }
+    };
+    manager.plugin.createProject = jest.fn(async () => created);
+    return manager;
+  }
+
+  async function openPicker(container: HTMLElement) {
+    await fireEvent.click(container.querySelector('span.project-color.clickable-icon')!);
+  }
+
+  function optionNames(container: HTMLElement) {
+    return Array.from(container.querySelectorAll('.project-option .project-option-name')).map((el) =>
+      el.textContent!.trim()
+    );
+  }
+
+  test('lists projects that exist only on Markdown tasks, not only the current one', async () => {
+    const { container } = render(Project, {
+      props: { taskSyncManager: makePickerManager(WORK, ['Work', 'Friends', 'Book club']), params: { mode: 'multi-line' } }
+    });
+    await openPicker(container);
+    expect(optionNames(container)).toEqual(['Work', 'Home', 'Book club', 'Friends']);
+  });
+
+  test('a card whose project exists only in Markdown lists it first, then every other project', async () => {
+    const { container } = render(Project, {
+      props: { taskSyncManager: makePickerManager(FRIENDS, ['Friends', 'Book club']), params: { mode: 'multi-line' } }
+    });
+    await openPicker(container);
+    expect(optionNames(container)).toEqual(['Friends', 'Work', 'Home', 'Book club']);
+    expect(container.querySelector('.project-option.current')!.textContent).toContain('Friends');
+  });
+
+  test('choosing a Markdown-only project writes it with the parser shape', async () => {
+    const manager = makePickerManager(WORK, ['Friends']);
+    const { container } = render(Project, { props: { taskSyncManager: manager, params: { mode: 'multi-line' } } });
+    await openPicker(container);
+    const friends = Array.from(container.querySelectorAll('.project-option')).find((el) =>
+      el.textContent!.includes('Friends')
+    )!;
+    await fireEvent.click(friends);
+    expect(manager.updateObsidianTaskAttribute).toHaveBeenCalledWith(
+      'project',
+      expect.objectContaining({ id: '', name: 'Friends' })
+    );
+  });
+
+  test('typing filters the list; a new name offers a create row', async () => {
+    const { container } = render(Project, {
+      props: { taskSyncManager: makePickerManager(WORK, ['Friends']), params: { mode: 'multi-line' } }
+    });
+    await openPicker(container);
+    const input = container.querySelector('input.project-search') as HTMLInputElement;
+    expect(input).not.toBeNull();
+
+    await fireEvent.input(input, { target: { value: 'fr' } });
+    expect(optionNames(container)).toEqual(['Friends', 'Create "fr"']);
+
+    await fireEvent.input(input, { target: { value: 'home' } });
+    expect(optionNames(container)).toEqual(['Home']);
+    expect(container.querySelector('.project-option-create')).toBeNull();
+  });
+
+  test('Enter on a new name creates the project and puts it on the task', async () => {
+    const GARDEN = { id: 'p9', name: 'Garden', color: '#f67088' };
+    const manager = makePickerManager(WORK, [], GARDEN);
+    const { container } = render(Project, { props: { taskSyncManager: manager, params: { mode: 'multi-line' } } });
+    await openPicker(container);
+    const input = container.querySelector('input.project-search') as HTMLInputElement;
+    await fireEvent.input(input, { target: { value: 'Garden' } });
+    await fireEvent.keyDown(input, { key: 'Enter' });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(manager.plugin.createProject).toHaveBeenCalledWith('Garden');
+    expect(manager.updateObsidianTaskAttribute).toHaveBeenCalledWith('project', GARDEN);
+    expect(container.querySelector('.project-popup')).toBeNull();
+    expect((container.querySelector('.project-name') as HTMLElement).textContent!.trim()).toBe('Garden');
+  });
+
+  test('arrow keys move the highlight and Enter picks it', async () => {
+    const manager = makePickerManager(WORK, []);
+    const { container } = render(Project, { props: { taskSyncManager: manager, params: { mode: 'multi-line' } } });
+    await openPicker(container);
+    const input = container.querySelector('input.project-search') as HTMLInputElement;
+    expect(container.querySelector('.project-option.highlighted')!.textContent).toContain('Work');
+    await fireEvent.keyDown(input, { key: 'ArrowDown' });
+    expect(container.querySelector('.project-option.highlighted')!.textContent).toContain('Home');
+    await fireEvent.keyDown(input, { key: 'Enter' });
+    expect(manager.updateObsidianTaskAttribute).toHaveBeenCalledWith('project', HOME);
+  });
+
+  test('opens with no registered projects, so the first one can be created from a card', async () => {
+    SettingStore.set({
+      ...DefaultSettings,
+      userMetadata: { projects: [], defaultProject: { id: '', name: '' } }
+    } as TaskCardSettings);
+    const manager = makePickerManager(null, []);
+    manager.taskCardStatus.projectStatus = 'selecting';
+    const { container } = render(Project, { props: { taskSyncManager: manager, params: { mode: 'multi-line' } } });
+    expect(container.querySelector('.project-popup')).not.toBeNull();
+    expect(container.querySelector('input.project-search')).not.toBeNull();
+    expect(container.querySelector('.project-option-empty')!.textContent!.trim()).toBe(
+      'Type a name to create a project'
+    );
+  });
+});
+
+describe('Project picker: review fixes', () => {
+  function makeManager(project: any, created: any = null) {
+    const manager: any = makeSyncManager(project);
+    manager.plugin.cache = { taskCache: { database: { getAllIndexValues: jest.fn(() => []) } } };
+    manager.plugin.createProject = jest.fn(async () => created);
+    return manager;
+  }
+
+  test('Enter while an input method is composing does not create or choose anything', async () => {
+    const manager = makeManager(WORK, { id: 'x', name: 'lvxing', color: '#f67088' });
+    const { container } = render(Project, { props: { taskSyncManager: manager, params: { mode: 'multi-line' } } });
+    await fireEvent.click(container.querySelector('span.project-color.clickable-icon')!);
+    const input = container.querySelector('input.project-search') as HTMLInputElement;
+    await fireEvent.input(input, { target: { value: 'lvxing' } });
+    await fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
+    await fireEvent.keyDown(input, { key: 'Enter', keyCode: 229 });
+    await fireEvent.keyDown(document.body, { key: 'Escape', isComposing: true });
+    expect(manager.plugin.createProject).not.toHaveBeenCalled();
+    expect(manager.updateObsidianTaskAttribute).not.toHaveBeenCalled();
+    expect(container.querySelector('.project-popup')).not.toBeNull();
+  });
+
+  test('a highlight from hovering does not survive closing the picker', async () => {
+    const manager = makeManager(WORK);
+    const { container } = render(Project, { props: { taskSyncManager: manager, params: { mode: 'multi-line' } } });
+    await fireEvent.click(container.querySelector('span.project-color.clickable-icon')!);
+    const home = Array.from(container.querySelectorAll('.project-option')).find((el) => el.textContent!.includes('Home'))!;
+    await fireEvent.mouseEnter(home);
+    await fireEvent.keyDown(document.body, { key: 'Escape' });
+    await fireEvent.click(container.querySelector('span.project-color.clickable-icon')!);
+    const input = container.querySelector('input.project-search') as HTMLInputElement;
+    await fireEvent.keyDown(input, { key: 'Enter' });
+    expect(manager.updateObsidianTaskAttribute).toHaveBeenCalledWith('project', WORK);
+  });
+
+  test('a failed create keeps the picker open and the task unchanged', async () => {
+    const manager = makeManager(WORK, null);
+    const { container } = render(Project, { props: { taskSyncManager: manager, params: { mode: 'multi-line' } } });
+    await fireEvent.click(container.querySelector('span.project-color.clickable-icon')!);
+    const input = container.querySelector('input.project-search') as HTMLInputElement;
+    await fireEvent.input(input, { target: { value: 'Garden' } });
+    await fireEvent.keyDown(input, { key: 'Enter' });
+    await Promise.resolve(); await Promise.resolve();
+    expect(manager.plugin.createProject).toHaveBeenCalledTimes(1);
+    expect(manager.updateObsidianTaskAttribute).not.toHaveBeenCalled();
+    expect(container.querySelector('.project-popup')).not.toBeNull();
+  });
+});

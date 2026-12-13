@@ -7,7 +7,7 @@ module.exports = {
   transform: {
     '^.+\\.svelte$': ['svelte-jester', { preprocess: true }],
     '^.+\\.ts$': 'ts-jest',
-    '^.+\\.js$': 'esbuild-jest'
+    '^.+\\.js$': ['babel-jest', { presets: [['@babel/preset-env', { targets: { node: 'current' } }]] }]
   },
   moduleFileExtensions: ['js', 'svelte', 'ts'],
   moduleNameMapper: {
@@ -21,7 +21,9 @@ module.exports = {
   testPathIgnorePatterns: ['node_modules', '<rootDir>/.claude/'],
   modulePathIgnorePatterns: ['<rootDir>/.claude/'],
   transformIgnorePatterns: [
-    'node_modules/(?!(svelte)/)' // This will make sure svelte is transformed but other node_modules are not.
+    // svelte and parse-duration (ES modules only since 2.x) are transformed;
+    // other node_modules are not
+    'node_modules/(?!(svelte|parse-duration)/)'
   ],
   clearMocks: true,
   extensionsToTreatAsEsm: ['.ts']

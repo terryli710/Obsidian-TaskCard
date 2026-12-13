@@ -101,6 +101,10 @@ export class ProjectModule {
     }
   }
 
+  private syncUsedColors(): void {
+    this.ColorPaletteManager.setUsedColors([...this.projects.values()].map((p) => p.color));
+  }
+
   // Look up of the data by ID
   getProjectById(id: string): Project | undefined {
     return this.projects.get(id);
@@ -177,7 +181,10 @@ export class ProjectModule {
     }
   }
 
+  // taken = the colors registered projects have now (a deleted or recolored
+  // project frees its old color), so a new project gets one nobody uses
   assignColor(name: string): string {
+    this.syncUsedColors();
     return this.ColorPaletteManager.assignColor(name);
   }
 }

@@ -217,7 +217,7 @@ describe('AddAttributePopover', () => {
     expect(screen.queryByTestId('add-attribute-popover')).toBeNull();
   });
 
-  test('project selection with no projects available shows a Notice and does not open the picker', async () => {
+  test('project selection with no projects registered still opens the picker, which can create one', async () => {
     SettingStore.set({
       ...DefaultSettings,
       userMetadata: { ...DefaultSettings.userMetadata, projects: [] }
@@ -238,7 +238,7 @@ describe('AddAttributePopover', () => {
     );
     await fireEvent.click(screen.getByRole('button', { name: 'Project' }));
 
-    expect(onOpenProjectPicker).not.toHaveBeenCalled();
+    expect(onOpenProjectPicker).toHaveBeenCalledTimes(1);
     expect(screen.queryByTestId('add-attribute-popover')).toBeNull();
   });
 

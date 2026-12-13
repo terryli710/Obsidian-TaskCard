@@ -6,6 +6,7 @@ import { logger } from './utils/log';
 import { deepMerge } from './utils/deepMerge';
 import AttributeSuggest from './autoSuggestions/EditorSuggestions';
 import { ProjectModule } from './taskModule/project';
+import type { Project } from './taskModule/project';
 import { TaskParser } from './taskModule/taskParser';
 import { TaskValidator } from './taskModule/taskValidator';
 import { StaticTaskListRenderManager, TaskCardRenderManager } from './renderer/index';
@@ -19,7 +20,7 @@ import { CodeBlockProcessor } from './renderer/StaticTaskListRenderer';
 import type { SyncMappings } from './api/syncTypes';
 import { ObsidianTask } from './taskModule/task';
 import { Notice } from 'obsidian';
-import { createTaskCardLivePreviewConcealExtension } from './editor';
+import { CompletedDecorationSync, createTaskCardLivePreviewConcealExtension } from './editor';
 import { QuickAddTaskModal } from './modal/quickAddTaskModal';
 import { getDataviewApi } from './utils/dataviewApi';
 
@@ -95,6 +96,41 @@ export default class TaskCardPlugin extends Plugin {
     SettingStore.update(() => mergedSettings);
   }
   
+
+  /**
+   * Register a project typed into a card's project picker: palette color,
+   * saved to settings. A name that is already registered returns that
+   * project instead of a duplicate.
+   */
+  async createProject(name: string): Promise<Project | null> {
+    const trimmed = name.trim();
+    if (!trimmed) return null;
+    const existing = this.projectModule.getProjectByName(trimmed);
+    if (existing) return existing;
+    const project = this.projectModule.addProjectByName(trimmed);
+    if (!project) return null;
+    try {
+      await this.saveProjects();
+    } catch (error) {
+      // not saved means not created: take it out again so it does not
+      // linger in the pickers until the next reload
+      logger.error('Saving a new project failed:', error);
+      this.projectModule.deleteProjectById(project.id);
+      SettingStore.update((old) => {
+        old.userMetadata.projects = this.projectModule.getProjectsData();
+        return old;
+      });
+      return null;
+    }
+    return project;
+  }
+
+  /** Write the project registry to settings. */
+  async saveProjects(): Promise<void> {
+    await this.writeSettings(
+      (old) => (old.userMetadata.projects = this.projectModule.getProjectsData())
+    );
+  }
 
   async writeSettings(
     changeOpts: (settings: TaskCardSettings) => void
@@ -248,7 +284,18 @@ export default class TaskCardPlugin extends Plugin {
       id: 'create-project',
       name: 'Create a new project',
       callback: () => {
-        const projectCreationModel = new CreateProjectModal(this.app, (result) => this.projectModule.addProject(result));
+        const projectCreationModel = new CreateProjectModal(this.app, (result) => {
+          // the registry lives in settings: without saving, the project
+          // vanished on the next reload and never reached the pickers
+          const added = this.projectModule.addProject(result);
+          if (added) {
+            this.saveProjects().catch((error) => {
+              logger.error('Saving a new project failed:', error);
+              new Notice('TaskCard: could not save the new project.');
+            });
+          }
+          return added;
+        });
         projectCreationModel.open();
       }
     })
@@ -337,6 +384,7 @@ export default class TaskCardPlugin extends Plugin {
     );
     this.addSettingTab(new SettingsTab(this.app, this));
     this.registerEditorExtension(createTaskCardLivePreviewConcealExtension());
+    this.addChild(new CompletedDecorationSync(this.app));
     this.registerEditorSuggest(new AttributeSuggest(this.app));
     this.registerPostProcessors();
     this.registerEvents();

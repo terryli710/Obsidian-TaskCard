@@ -1,6 +1,6 @@
 {
   "name": "obsidian-taskcard",
-  "version": "0.5.11",
+  "version": "0.5.13",
   "description": "Task formatter with card view.",
   "main": "index.js",
   "scripts": {
@@ -36,8 +36,8 @@
     "@testing-library/user-event": "^14.4.3",
     "@tsconfig/svelte": "^5.0.0",
     "@types/jest": "^29.5.3",
+    "babel-jest": "^29.7.0",
     "esbuild": "^0.18.17",
-    "esbuild-jest": "^0.5.0",
     "esbuild-svelte": "^0.7.4",
     "eslint": "^9.39.5",
     "eslint-plugin-obsidianmd": "^0.4.1",
@@ -54,14 +54,20 @@
   },
   "dependencies": {
     "lucide-svelte": "^0.268.0",
-    "markdown-it": "^14.0.0",
+    "markdown-it": "^14.3.3",
     "obsidian": "latest",
-    "parse-duration": "^1.1.0",
+    "parse-duration": "^2.1.11",
     "rrule": "^2.8.1",
     "sugar": "^2.0.6",
     "sugar-core": "^2.0.6",
-    "svelte": "^4.1.1",
+    "svelte": "^4.2.20",
     "typescript": "^5.1.6",
-    "uuid": "^9.0.0"
+    "uuid": "^11.1.1"
+  },
+  "overrides": {
+    "obsidian-calendar-ui": {
+      "svelte": "$svelte"
+    },
+    "moment": "^2.31.0"
   }
 }

@@ -26,8 +26,3 @@ declare module 'markdown-it' {
   }
   export default MarkdownIt;
 }
-
-// uuid ships no typings here; only v4 is used (src/taskModule/project).
-declare module 'uuid' {
-  export function v4(): string;
-}

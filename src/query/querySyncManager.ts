@@ -3,6 +3,7 @@ import { get } from 'svelte/store';
 import TaskCardPlugin from "..";
 import { SettingStore } from "../settings";
 import { Project } from "../taskModule/project";
+import { buildPickerOptions } from "../taskModule/project/pickerOptions";
 import { PositionedObsidianTask } from "../taskModule/task";
 import { logger } from "../utils/log";
 import { MultipleAttributeTaskQuery } from "./cache";
@@ -159,10 +160,22 @@ export class QuerySyncManager {
         return Array.from(new Set(labels.filter((l) => l && l.trim())));
     }
 
+    // Registered projects first, then projects that exist only on Markdown
+    // tasks (an inline [project:: Friends] never added in settings), the same
+    // list the card's project picker shows. The filter matches by name.
+    private getProjectOptions(): Project[] {
+        const markdownNames = this.plugin.cache.taskCache.database.getAllIndexValues('project') ?? [];
+        return buildPickerOptions({
+            current: null,
+            registered: get(SettingStore).userMetadata.projects ?? [],
+            markdownNames
+        }).options;
+    }
+
     private initOptions() {
         this.options.completedOptions = ['true', 'false'];
         this.options.priorityOptions = [1, 2, 3, 4];
-        this.options.projectOptions = get(SettingStore).userMetadata.projects;
+        this.options.projectOptions = this.getProjectOptions();
         this.options.labelOptions = this.getLabelsFromDatabase();
     }
 
@@ -172,6 +185,7 @@ export class QuerySyncManager {
     }
 
     refreshOptions() {
+        this.options.projectOptions = this.getProjectOptions();
         this.options.labelOptions = this.getLabelsFromDatabase();
     }
 

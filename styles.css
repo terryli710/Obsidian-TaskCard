@@ -102,6 +102,7 @@ body.theme-dark {
 .task-card-value-suggestions .task-card-value-suggestion:hover,
 .task-card-value-suggestions .task-card-value-suggestion.selected,
 .obsidian-taskcard .project-popup .project-option:hover,
+.obsidian-taskcard .project-popup .project-option.highlighted,
 .obsidian-taskcard .project-popup .project-option:focus-visible {
   background-color: var(--tc-hover);
   outline: none;
@@ -176,6 +177,100 @@ body.theme-dark {
   width: 0;
   overflow: hidden;
 }
+
+/* ---- completed tasks ----
+   In the editor a finished task is struck piece by piece: one line through
+   the title, one through the text of each chip, nothing in the gaps or over
+   the icons. On cards and query rows nothing is struck: the filled checkbox
+   says it, and the rest fades. Chips lose their colour in both, so a finished
+   task never asks for attention.
+   The editor follows the theme: whatever it draws on a plain finished task,
+   struck or not, is read into --taskcard-done-decoration
+   (completedDecoration.ts) and drawn on the pieces here. */
+
+/* Live Preview: drop Obsidian's whole-line strike, which skips the metadata
+   widgets and shows as dashes between them (livePreviewConceal.ts marks the
+   pieces). */
+.markdown-source-view.mod-cm6.is-live-preview .cm-line.HyperMD-task-line.taskcard-lp-done[data-task] {
+  text-decoration: none;
+}
+
+/* Fields TaskCard does not render ([done:: ], [noted:: ]...) are Dataview
+   widgets, which a mark cannot wrap. */
+.markdown-source-view.is-live-preview .cm-line.taskcard-lp-done .taskcard-lp-strike,
+.markdown-source-view.is-live-preview .cm-line.taskcard-lp-done .taskcard-lp-field-text,
+.markdown-source-view.is-live-preview .cm-line.taskcard-lp-done .dataview:is(.inline-field-key, .inline-field-value, .inline-field-standalone-value) {
+  text-decoration: var(--taskcard-done-decoration, var(--checklist-done-decoration));
+}
+
+.markdown-source-view.is-live-preview .cm-line.taskcard-lp-done .taskcard-lp-field {
+  color: var(--text-muted);
+}
+
+.markdown-source-view.mod-cm6.is-live-preview .cm-line.taskcard-lp-done .cm-hashtag {
+  background-color: var(--tc-chip-neutral);
+  border-color: transparent;
+  color: var(--text-muted);
+}
+
+/* Cards and query rows: no strike, for the task or its subtasks. */
+li.obsidian-taskcard.task-list-item[data-task],
+li.obsidian-taskcard .task-card-description li.task-list-item[data-task] {
+  text-decoration: none;
+}
+
+/* A card under a finished parent task would inherit the parent's strike.
+   Only an inline-level box stops that. */
+li.task-list-item[data-task='x'] li.obsidian-taskcard,
+li.task-list-item[data-task='X'] li.obsidian-taskcard {
+  display: inline-flex;
+  vertical-align: top;
+}
+
+/* ...and an inline-level box takes the list's text-indent, which
+   hanging-indent themes set on the parent task (Obsidianite: -45px). */
+li.task-list-item[data-task='x'] :is(ul, ol):has(> li.obsidian-taskcard),
+li.task-list-item[data-task='X'] :is(ul, ol):has(> li.obsidian-taskcard) {
+  text-indent: 0;
+}
+
+/* Faded piece by piece, never the whole card: the checkbox stays solid, and
+   menus and fields opened from a finished card stay fully opaque. */
+li.obsidian-taskcard[data-task='x'] :is(.task-card-content:not(.editing), .static-task-card-content) {
+  opacity: 0.6;
+}
+
+/* smaller, already muted text: fade it less */
+li.obsidian-taskcard[data-task='x'] :is(
+  .single-line-recurrence,
+  .task-card-schedule-container:not(:has(input)),
+  .task-card-due-container:not(:has(input)),
+  .task-card-duration-container:not(:has(input)),
+  .task-card-recurrence-container:not(:has(input)),
+  .task-card-labels a.tag,
+  .task-card-project a.tag,
+  .project-name-quiet,
+  .project-color,
+  .query-project-dot
+) {
+  opacity: 0.7;
+}
+
+li.obsidian-taskcard[data-task='x'] :is(.task-card-content, .static-task-card-content) {
+  color: var(--text-normal);
+}
+
+/* !important for the same reason as the editing state above: the chips'
+   scoped state classes (ongoing, passDue...) are more specific. A chip that
+   is being edited keeps its field look. */
+li.obsidian-taskcard[data-task='x'] :is(.task-card-schedule-container, .task-card-due-container, .task-card-duration-container, .task-card-recurrence-container):not(:has(input)),
+li.obsidian-taskcard[data-task='x'] .task-card-labels a.tag {
+  background-color: var(--tc-chip-neutral) !important;
+  border-color: transparent;
+  color: var(--text-muted) !important;
+}
+
+/* ---- end completed tasks ---- */
 
 .markdown-source-view.is-live-preview .cm-line.taskcard-lp-priority-1 .task-list-item-checkbox {
   border-color: var(--color-red);
@@ -658,6 +753,35 @@ li.obsidian-taskcard,
 
 .task-card-single-line-right-container .project-name-quiet.single-line {
   min-width: 0;
+}
+
+/* Phones and narrow panes: the title comes first. Metadata stays beside a
+   title that fits and drops to its own line, still right-aligned, when it
+   does not. Touch has no hover tooltip, so a long title wraps in full. */
+.obsidian-taskcard-live.mode-single-line > .obsidian-taskcard-hitbox {
+  container: taskcard-collapsed / inline-size;
+}
+
+@container taskcard-collapsed (max-width: 480px) {
+  .task-card-single-line {
+    flex-wrap: wrap;
+    gap: 4px 6px;
+  }
+
+  .task-card-single-line-left-container {
+    flex: 1 1 auto;
+    max-width: 100%;
+  }
+
+  .task-card-single-line-right-container {
+    margin-inline-start: auto;
+    max-width: 100%;
+  }
+
+  .obsidian-taskcard .task-card-single-line .task-card-content.task-card-truncated-title {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }
 
 /* One-line titles yield to the existing metadata, in live and query cards. */

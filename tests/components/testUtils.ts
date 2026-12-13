@@ -199,7 +199,7 @@ export async function loadSvelte(absPath: string): Promise<any> {
         if (!child) throw new Error(`Svelte child not preloaded: ${childPath}`);
         return child;
       }
-      return requireWithEsmFallback(childPath); // .ts/.js via ts-jest/esbuild-jest
+      return requireWithEsmFallback(childPath); // .ts/.js via ts-jest/babel-jest
     }
     return requireWithEsmFallback(spec); // bare imports: svelte/internal, obsidian (mocked), moment, ...
   };

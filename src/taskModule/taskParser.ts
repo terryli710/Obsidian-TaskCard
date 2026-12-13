@@ -8,7 +8,7 @@ import { Project, ProjectModule } from './project';
 import { parseRecurrenceRule } from './recurrence';
 import { SettingStore } from '../settings';
 import { DescriptionParser } from './description';
-import parse from 'parse-duration';
+import { parseDurationMinutes } from '../utils/duration';
 import { paletteColorForName } from '../utils/colorPalette';
 import {
   KnownFieldKey,
@@ -683,10 +683,8 @@ export class TaskParser {
   }
 
   parseDuration(durationString: string): Duration | null {
-    const durationInMinutes = parse(durationString, 'm');
-    if (durationInMinutes === null || durationInMinutes === undefined || isNaN(durationInMinutes)) {
-      return null;
-    }
+    const durationInMinutes = parseDurationMinutes(durationString);
+    if (durationInMinutes === null) return null;
     // Convert the difference to hours and minutes
     const hours = Math.floor(durationInMinutes / 60);
     const minutes = durationInMinutes % 60;

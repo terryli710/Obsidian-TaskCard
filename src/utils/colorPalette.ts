@@ -59,6 +59,17 @@ export class ColorPaletteManager {
         return this.stringToColor(name);
     }
     
+    /**
+     * Make the taken set exactly the colors projects have now, so a new
+     * project gets a palette color nobody uses (and a color two projects
+     * share stays taken while either one is left).
+     */
+    setUsedColors(colors: Iterable<string | undefined>): void {
+        this.usedColors = new Set(
+            [...colors].filter((c): c is string => !!c && this.colorPalette.includes(c))
+        );
+    }
+
     releaseColor(color: string): void {
         this.usedColors.delete(color);
     }

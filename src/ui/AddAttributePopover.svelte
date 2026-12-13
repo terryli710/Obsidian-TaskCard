@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { Notice } from 'obsidian';
   import CalendarClock from 'lucide-svelte/dist/svelte/icons/calendar-clock.svelte';
   import CalendarX from 'lucide-svelte/dist/svelte/icons/calendar-x.svelte';
   import Flag from 'lucide-svelte/dist/svelte/icons/flag.svelte';
@@ -9,7 +8,6 @@
   import Repeat from 'lucide-svelte/dist/svelte/icons/repeat.svelte';
   import Tag from 'lucide-svelte/dist/svelte/icons/tag.svelte';
   import Text from 'lucide-svelte/dist/svelte/icons/text.svelte';
-  import { SettingStore } from '../settings';
   import type { ObsidianTask, Priority } from '../taskModule/task';
 
   export let task: ObsidianTask;
@@ -66,7 +64,6 @@
   let open = false;
   let expandedSubmenu: Submenu = null;
 
-  $: availableProjects = $SettingStore.userMetadata.projects ?? [];
   $: missingAttributes = computeMissingAttributes(task);
 
   function computeMissingAttributes(currentTask: ObsidianTask): AddableAttribute[] {
@@ -125,11 +122,7 @@
       return;
     }
     if (attribute === 'project') {
-      if (availableProjects.length === 0) {
-        new Notice('TaskCard: no projects available. Add one in the plugin settings.');
-        closePopover();
-        return;
-      }
+      // the picker opens even with no projects: its field creates one
       onOpenProjectPicker();
       closePopover();
       return;
