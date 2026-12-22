@@ -88,3 +88,33 @@ test('a delayed refresh cannot revive the old path and still commits unrelated f
   expect(tasks.map(task => task.docPosition.filePath).sort()).toEqual([newPath, otherPath]);
   expect(tasks.find(task => task.docPosition.filePath === otherPath)?.content).toBe('Background update');
 });
+
+/** Dataview 0.5's rule for a quoted source: a folder of that name wins, then
+ * the exact path, then the path with ".md" added. */
+function dataviewWith(app: any, notes: Record<string, string>) {
+  Object.entries(notes).forEach(([path, text]) => app.vault.__setFile(path, `- [ ] ${text}`));
+  const paths = Object.keys(notes);
+  return {
+    tryQuery: async (query: string) => {
+      const source = /AND \("([^"]+)"\)/.exec(query)?.[1];
+      const inFolder = paths.filter(path => path.startsWith(`${source}/`));
+      const matched = !source ? paths : inFolder.length ? inFolder
+        : paths.filter(path => path === source || path === `${source}.md`);
+      return { values: matched.map(path => row(path, notes[path])) };
+    }
+  };
+}
+
+// The tasks of such a note left every query view after its first edit.
+test.each([
+  ['a folder has the same name', 'Garden.md', 'Garden/seeds.md'],
+  ['a folder name holds ".md"', 'Notes.md archive/plan.md', 'other.md']
+])('editing a note keeps its tasks in the index when %s', async (_case, path, other) => {
+  const app = new App() as any;
+  const plugin = new TaskCardPlugin(app, {} as any);
+  (getAPI as jest.Mock).mockReturnValue(dataviewWith(app, { [path]: 'Plan beds #TaskCard', [other]: 'Buy seeds #TaskCard' }));
+  await plugin.cache.taskCache.initializeAndRefreshAllTasks();
+  await plugin.cache.taskCache.refreshTasksByFileList([path]);
+  const indexed = (await plugin.cache.taskCache.queryTasks({})).map(task => task.docPosition.filePath);
+  expect(indexed.sort()).toEqual([path, other].sort());
+});

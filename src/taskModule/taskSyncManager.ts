@@ -9,6 +9,7 @@ import { FileWriteConflict, FileSourceExpectation } from '../renderer/fileOperat
 import { countTaskDescriptionLines, parseTaskLine, pickDuplicateIdentityMatch } from '../utils/taskLine';
 import { markdownSourceContext } from '../utils/markdownSourceContext';
 import { UnsafeTaskLineEdit } from './taskLinePatch';
+import { trimBlankEnd } from './descriptionPatch';
 import type { SyncMappings } from '../api/syncTypes';
 
 // Calendar sync is suspended, so plugin.externalAPIManager is loosely typed
@@ -215,7 +216,8 @@ export class ObsidianTaskSyncManager implements ObsidianTaskSyncProps {
       sourceTaskPrefix: prefix?.prefix,
       sourceTaskStatus: prefix?.status,
       sourceTaskCompleted: prefix ? /^[xX]$/.test(prefix.status) : undefined,
-      sourceDescription: savedDescription,
+      // one shown line per saved line, as the next description patch expects
+      sourceDescription: trimBlankEnd(savedDescription),
       sourceDescriptionMarkdown: savedLines.slice(1).join('\n')
     };
     commitDisplayState?.();
@@ -396,7 +398,8 @@ export class ObsidianTaskSyncManager implements ObsidianTaskSyncProps {
 
   async deleteTask(): Promise<void> {
     const target = await this.prepareWrite();
-    if (!target || !await this.writePrepared('', target)) return;
+    // the emptied line keeps the line ending of a CRLF note
+    if (!target || !await this.writePrepared(target.expected.source.endsWith('\r') ? '\r' : '', target)) return;
     if (this.resolvedAmongDuplicates) return;
 
     (this.plugin.externalAPIManager as TaskSyncProvider | null | undefined)?.deleteTask(this.obsidianTask);

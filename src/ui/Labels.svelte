@@ -133,7 +133,7 @@
       });
     });
     popupMenu.addItem((item) => {
-      item.setTitle('Delete');
+      item.setTitle('Remove label');
       item.setIcon('trash');
       item.onClick((evt: MouseEvent | KeyboardEvent) => {
         deleteLabel(index);

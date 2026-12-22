@@ -13,11 +13,14 @@ declare module 'sugar/date/isBetween';
 declare module 'sugar/date/isValid';
 
 // markdown-it ships no typings; only the block-token surface that
-// markdownSourceContext.ts and descriptionMarkdown.ts read is declared.
+// the importing modules read is declared.
 declare module 'markdown-it' {
   interface Token {
     type: string;
     map: [number, number] | null;
+    level: number;
+    /** 1 opens a block, -1 closes it, 0 stands alone */
+    nesting: number;
   }
   class MarkdownIt {
     constructor(...args: unknown[]);

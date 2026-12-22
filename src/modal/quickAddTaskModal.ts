@@ -9,10 +9,10 @@ import {
   TFile,
   setIcon
 } from 'obsidian';
-import type { EditorPosition } from 'obsidian';
 import type TaskCardPlugin from '..';
 import { DefaultSettings } from '../settings';
 import { Project } from '../taskModule/project';
+import { appendBlock, moveCursor, planBlockInsertion } from '../editor/insertion';
 import {
   buildTaskFromQuickAdd,
   QuickAddToken,
@@ -105,40 +105,6 @@ function renderHighlightedInput(
   container.createEl('br');
 }
 
-export interface QuickAddInsertionPlan {
-  insertFrom: EditorPosition;
-  insertText: string;
-  cursor: EditorPosition;
-}
-
-/**
- * Computes where to splice a quick-added task line into the active editor.
- * The task always lands on its own line, regardless of the cursor's column:
- * a non-empty cursor line gets the task appended after a newline; an empty
- * cursor line (mid-document, or the blank line Obsidian shows at EOF when
- * the file ends with a trailing newline) is filled in place so neither case
- * introduces a stray blank line.
- */
-export function computeQuickAddInsertion(
-  cursorLine: number,
-  currentLineText: string,
-  taskLine: string
-): QuickAddInsertionPlan {
-  if (currentLineText.length === 0) {
-    return {
-      insertFrom: { line: cursorLine, ch: 0 },
-      insertText: taskLine,
-      cursor: { line: cursorLine, ch: taskLine.length }
-    };
-  }
-
-  return {
-    insertFrom: { line: cursorLine, ch: currentLineText.length },
-    insertText: `\n${taskLine}`,
-    cursor: { line: cursorLine + 1, ch: taskLine.length }
-  };
-}
-
 export class QuickAddTaskModal extends Modal {
   private plugin: TaskCardPlugin;
   private input = '';
@@ -169,7 +135,7 @@ export class QuickAddTaskModal extends Modal {
     contentEl.createEl('h1', { text: 'Quick add task' });
     contentEl.createEl('p', {
       cls: 'taskcard-quick-add-subtitle',
-      text: 'Type naturally — attributes are recognized as you type'
+      text: 'Type naturally: attributes are recognized as you type'
     });
 
     const editorShell = contentEl.createDiv({ cls: 'taskcard-quick-add-editor' });
@@ -354,10 +320,7 @@ export class QuickAddTaskModal extends Modal {
       return;
     }
 
-    await this.app.vault.process(target, (content) => {
-      const trimmed = content.replace(/\s+$/, '');
-      return trimmed ? `${trimmed}\n${line}\n` : `${line}\n`;
-    });
+    await this.app.vault.process(target, (content) => appendBlock(content, line));
     this.plugin.quickAddLastTargetPath = target.path;
     new Notice('TaskCard: task added.');
     this.close();
@@ -377,10 +340,9 @@ export class QuickAddTaskModal extends Modal {
       return false;
     }
 
-    const cursor = editor.getCursor();
-    const plan = computeQuickAddInsertion(cursor.line, editor.getLine(cursor.line), line);
+    const plan = planBlockInsertion(editor.getValue().split('\n'), editor.getCursor().line, line);
     editor.replaceRange(plan.insertText, plan.insertFrom);
-    editor.setCursor(plan.cursor);
+    moveCursor(editor, { line: plan.line, ch: line.length });
     return true;
   }
 }

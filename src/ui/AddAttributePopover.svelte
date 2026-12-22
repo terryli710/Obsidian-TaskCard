@@ -9,6 +9,7 @@
   import Tag from 'lucide-svelte/dist/svelte/icons/tag.svelte';
   import Text from 'lucide-svelte/dist/svelte/icons/text.svelte';
   import type { ObsidianTask, Priority } from '../taskModule/task';
+  import { PRIORITY_OPTIONS } from './taskCardMenus';
 
   export let task: ObsidianTask;
   export let onStartEditing: (attribute: string) => void;
@@ -48,18 +49,6 @@
     label: Tag,
     description: Text
   };
-
-  const PRIORITY_OPTIONS: Array<{
-    value: Priority;
-    label: string;
-    color: string;
-  }> = [
-    // spec scale (docs/format-spec.md): 1↔highest, 2↔high, 3↔medium, 4↔low/default
-    { value: 1, label: 'Highest', color: 'var(--color-red)' },
-    { value: 2, label: 'High', color: 'var(--color-yellow)' },
-    { value: 3, label: 'Medium', color: 'var(--color-blue)' },
-    { value: 4, label: 'Low', color: 'var(--text-muted)' }
-  ];
 
   let open = false;
   let expandedSubmenu: Submenu = null;

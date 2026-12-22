@@ -61,6 +61,8 @@ export interface TaskProperties {
     sourceMarkdown?: string;
     /** parsed field state of the source line, used to patch it in place */
     sourceLineState?: SourceLineState;
+    /** the repeat rule as written, when its normalized form reads differently */
+    sourceRecurrence?: { rule: string; text: string };
     sourceTaskPrefix?: string;
     sourceBlockId?: string;
     sourceTaskStatus?: string;
@@ -99,6 +101,8 @@ export class ObsidianTask implements TaskProperties {
     foreignFields?: string[];
     sourceMarkdown?: string;
     sourceLineState?: SourceLineState;
+    /** the repeat rule as written, when its normalized form reads differently */
+    sourceRecurrence?: { rule: string; text: string };
     sourceTaskPrefix?: string;
     sourceBlockId?: string;
     sourceTaskStatus?: string;

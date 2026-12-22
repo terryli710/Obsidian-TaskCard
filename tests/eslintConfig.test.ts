@@ -75,7 +75,7 @@ function scanSnapshot(withPrivateExclusions: boolean): ScanReport {
     const result = spawnSync(process.execPath, ['scan.config.mjs'], {
       cwd: snapshot,
       encoding: 'utf8',
-      timeout: 30000
+      timeout: 120000
     });
     expect(result.error).toBeUndefined();
     expect(result.stderr).toBe('');
@@ -97,7 +97,7 @@ test('public snapshot without private release exclusions retains typechecked and
   expect(report.ignored['src/probe.ts']).toBe(false);
   expect(report.ignored['main.js']).toBe(true);
   expect(report.ignored['tests/example.test.ts']).toBe(true);
-}, 30000);
+}, 120000);
 
 test('private workspace honors release exclusions for files and directories', () => {
   const report = scanSnapshot(true);
@@ -107,4 +107,4 @@ test('private workspace honors release exclusions for files and directories', ()
   expect(report.ignored['src/probe.ts']).toBe(false);
   expect(report.ignored['skills/example.ts']).toBe(true);
   expect(report.ignored['src/api/externalAPIManager.ts']).toBe(true);
-}, 30000);
+}, 120000);

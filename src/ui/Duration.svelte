@@ -5,7 +5,7 @@
   import { tick } from "svelte";
   import { TaskDisplayParams } from "../renderer/postProcessor";
   import { Notice } from "obsidian";
-  import History from "../components/icons/History.svelte";
+  import Hourglass from "../components/icons/Hourglass.svelte";
   import AttributeValueSuggestions from "./AttributeValueSuggestions.svelte";
   import { parseDurationInputValue, type AttributeValueSuggestion } from "../autoSuggestions/valueSuggestions";
 
@@ -236,7 +236,7 @@ function parseDurationInput(input: string): { hours: number, minutes: number } |
     aria-label="Duration"
   >
     <div class="task-card-duration-left-part">
-      <span class="task-card-duration-prefix"><History width={"12"} height={"12"} ariaLabel="duration"/></span>
+      <span class="task-card-duration-prefix"><Hourglass width={"12"} height={"12"} ariaLabel="duration"/></span>
     </div>
     {#if interactiveMode && taskSyncManager.getTaskCardStatus('durationStatus') === 'editing'}
       <input

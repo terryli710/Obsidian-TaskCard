@@ -695,6 +695,16 @@ export class Menu {
         this.__icon = i;
         return this;
       },
+      __checked: false,
+      __warning: false,
+      setWarning(warning: boolean) {
+        this.__warning = warning;
+        return this;
+      },
+      setChecked(checked: boolean) {
+        this.__checked = checked;
+        return this;
+      },
       onClick(fn: (evt: any) => any) {
         this.__onClick = fn;
         return this;

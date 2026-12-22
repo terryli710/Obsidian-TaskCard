@@ -343,7 +343,7 @@ describe('Due (interactive edit flow)', () => {
   });
 
   describe('prefix icon', () => {
-    // AlertTriangle path starts with "m21.73 18"; CalendarClock has "M16 2v4"
+    // AlertTriangle path starts with "m21.73 18"; CalendarX has "M16 2v4"
     const iconKind = (container: HTMLElement) => {
       const svg = container.querySelector('.task-card-due-prefix svg')!;
       expect(svg).not.toBeNull();

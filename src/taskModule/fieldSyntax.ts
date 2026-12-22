@@ -1,5 +1,5 @@
 import { Priority, ScheduleDate, Duration } from './task';
-import { exactIndicatorTagPattern, isTagStart } from '../utils/regexUtils';
+import { exactIndicatorTagPattern, hasIndicatorTag, isTagStart } from '../utils/regexUtils';
 import { protectMarkdownSyntax } from '../utils/markdownSyntax';
 import { parseTaskLine } from '../utils/taskLine';
 
@@ -223,6 +223,19 @@ export function findBlockIdSpan(
 }
 
 /**
+ * Where and how to add the indicator tag to a line, or null when it is there
+ * already. A block id only works at the very end of its line: a tag written
+ * after it would break every link to the task.
+ */
+export function indicatorTagInsertion(
+  line: string, indicatorTag: string
+): { at: number; text: string } | null {
+  if (hasIndicatorTag(line, indicatorTag)) return null;
+  const blockId = findBlockIdSpan(line);
+  return blockId ? { at: blockId.from, text: `#${indicatorTag} ` } : { at: line.length, text: ` #${indicatorTag}` };
+}
+
+/**
  * A source line as it should read inside a card: block id, indicator tag and
  * inline fields removed, indentation and list marker kept. Display only - the
  * line count is unchanged, so rendered rows still map 1:1 to source lines.
@@ -286,48 +299,70 @@ export interface ExtractedEmojiFields {
   rest: string;
 }
 
+/** The repeat rule at the start of `text`, or null. rrule reads as far as it
+ * understands and ignores the rest, so `every week #home Call Mei` would take
+ * the tag and the words with it: a word belongs to the rule only if leaving
+ * it out changes the rule. Tasks' "when done" is kept as part of the text.
+ */
+function leadingRecurrence(text: string, parseRule: (rule: string) => string | null): string | null {
+  const words = [...(/^[^#^\uE000]*/.exec(text)[0]).matchAll(/\S+/g)];
+  const upTo = (count: number) =>
+    count > 0 ? text.slice(0, words[count - 1].index + words[count - 1][0].length) : '';
+  for (let count = words.length; count > 0; count--) {
+    const rule = parseRule(upTo(count));
+    if (rule === null || parseRule(upTo(count - 1)) === rule) continue;
+    const whenDone = /^\s+when done\b/i.exec(text.slice(upTo(count).length));
+    return upTo(count) + (whenDone?.[0] ?? '');
+  }
+  return null;
+}
+
 /**
  * Parse Tasks-emoji-format signifiers so existing Tasks users' lines render
  * as cards without migration (docs/format-spec.md § Parse matrix).
  *
- * `validateRecurrence` guards the 🔁 signifier: when the trailing text is not
- * a valid rule, it stays in the content instead of being consumed.
+ * `parseRule` guards the 🔁 signifier: only the text that is a valid rule is
+ * consumed, the rest stays in the content. `taken` names the keys that explicit
+ * fields give a value. An emoji that repeats a key (a second 📅, or one next
+ * to `[due:: ...]`) stays in the content too: consuming it would drop its
+ * value on the next write.
  */
 export function extractEmojiFields(
   text: string,
-  validateRecurrence?: (rule: string) => boolean
+  parseRule: (rule: string) => string | null = (rule) => rule,
+  taken: ReadonlySet<KnownFieldKey> = new Set()
 ): ExtractedEmojiFields {
   const protectedSource = protectMarkdownSyntax(text);
   const known: Partial<Record<KnownFieldKey, string>> = {};
   const foreign: string[] = [];
   let priority: Priority | null = null;
 
-  let rest = protectedSource.text.replace(EMOJI_DATE_FIELD, (_raw, emoji: string, date: string) => {
+  let rest = protectedSource.text.replace(EMOJI_DATE_FIELD, (raw, emoji: string, date: string) => {
     const key = EMOJI_DATE_KEYS[emoji];
     if (key === 'start' || key === 'created' || key === 'cancelled') {
       foreign.push(`[${key}:: ${date}]`);
-    } else if (key && known[key] === undefined) {
+    } else {
+      if (taken.has(key) || known[key] !== undefined) return raw;
       known[key] = date;
     }
     return ' ';
   });
 
-  rest = rest.replace(EMOJI_PRIORITY_FIELD, (_raw, emoji: string) => {
-    if (priority === null) priority = EMOJI_PRIORITY[emoji] ?? null;
+  rest = rest.replace(EMOJI_PRIORITY_FIELD, (raw, emoji: string) => {
+    if (taken.has('priority') || priority !== null) return raw;
+    priority = EMOJI_PRIORITY[emoji] ?? null;
+    // 4 is the unwritten default, so "low" survives a rewrite only as a field
+    if (priority === 4) foreign.push(`[priority:: ${emoji === '⏬' ? 'lowest' : 'low'}]`);
     return ' ';
   });
 
-  const recurrenceMatch = rest.match(EMOJI_RECURRENCE_FIELD);
+  const recurrenceMatch = taken.has('repeat') ? null : rest.match(EMOJI_RECURRENCE_FIELD);
   if (recurrenceMatch) {
-    const rule = recurrenceMatch[1].trim();
-    const ruleIsUsable =
-      rule.length > 0 && (!validateRecurrence || validateRecurrence(rule));
-    if (ruleIsUsable) {
-      if (known.repeat === undefined) known.repeat = rule;
-      rest =
-        rest.slice(0, recurrenceMatch.index) +
-        ' ' +
-        rest.slice(recurrenceMatch.index + recurrenceMatch[0].length);
+    const rule = leadingRecurrence(recurrenceMatch[1], parseRule);
+    if (rule !== null) {
+      known.repeat = rule.trim();
+      const from = recurrenceMatch.index + recurrenceMatch[0].length - recurrenceMatch[1].length;
+      rest = rest.slice(0, recurrenceMatch.index) + ' ' + rest.slice(from + rule.length);
     }
   }
 

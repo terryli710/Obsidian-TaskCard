@@ -8,7 +8,7 @@
   import { TaskDisplayParams } from "../renderer/postProcessor";
   import { Notice } from "obsidian";
   import AlertTriangle from "../components/icons/AlertTriangle.svelte";
-  import CalendarClock from "../components/icons/CalendarClock.svelte";
+  import CalendarX from "../components/icons/CalendarX.svelte";
   import { getTemporalPresentation, getTemporalStatus } from "../utils/temporalDisplay";
   import AttributeValueSuggestions from "./AttributeValueSuggestions.svelte";
   import type { AttributeValueSuggestion } from "../autoSuggestions/valueSuggestions";
@@ -262,7 +262,7 @@
         {#if taskDueStatus === 'passDue'}
           <AlertTriangle width={"12"} height={"12"} ariaLabel="Overdue"/>
         {:else}
-          <CalendarClock width={"12"} height={"12"} ariaLabel="Due"/>
+          <CalendarX width={"12"} height={"12"} ariaLabel="Due"/>
         {/if}
       </span>
     </div>

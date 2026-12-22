@@ -31,6 +31,7 @@ export function parseTaskLine(line: string): TaskLine | null {
 /**
  * Indented continuation lines owned by a task, inside the same quote. Blank
  * lines between description lines belong to the task; trailing ones do not.
+ * Inside a fenced code block blank lines never end the description.
  */
 export function countTaskDescriptionLines(lines: string[], taskIndex = 0): number {
   const source = lines[taskIndex] ?? '';
@@ -50,6 +51,7 @@ export function countTaskDescriptionLines(lines: string[], taskIndex = 0): numbe
   let count = 0;
   let pendingBlanks = 0;
   let deepest = contentIndent;
+  let fence = '';
   for (let i = taskIndex + 1; i < lines.length; i++) {
     if (depth && !quote.test(lines[i])) break;
     const line = unwrap(lines[i]);
@@ -59,9 +61,16 @@ export function countTaskDescriptionLines(lines: string[], taskIndex = 0): numbe
     }
     const indent = indentation(line);
     if (indent < contentIndent) break;
-    if (pendingBlanks && indent >= deepest + 4) break;
+    if (!fence && pendingBlanks && indent >= deepest + 4) break;
     count += pendingBlanks + 1;
     pendingBlanks = 0;
+    const text = line.trim();
+    if (fence) {
+      if (text.startsWith(fence) && /^(`+|~+)$/.test(text)) fence = '';
+      continue;
+    }
+    const code = text.replace(/^(?:[-*+]|\d+[.)])[ \t]+/, '');
+    fence = /^(?:`{3,}(?!.*`)|~{3,})/.exec(code)?.[0] ?? '';
     const marker = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]+/.exec(line);
     if (marker) deepest = Math.max(deepest, markdownColumn(marker[0]));
   }

@@ -9,7 +9,7 @@
  * SettingStore keeps its defaults (defaultMode: 'single-line', no projects).
  */
 import '@testing-library/jest-dom';
-import { App, Notice } from 'obsidian';
+import { App, Menu, Notice } from 'obsidian';
 import { FileOperator } from '../../src/renderer/fileOperator';
 import { TaskFormatter } from '../../src/taskModule/taskFormatter';
 
@@ -75,6 +75,71 @@ function makeSyncManager(
   });
   return { task, plugin, syncManager };
 }
+
+describe('right-click on an open card', () => {
+  const props = {
+    content: 'Plan', description: 'Two beds', labels: ['#garden'],
+    due: { isRecurring: false, date: '2026-12-20', string: '2026-12-20' },
+    schedule: { isRecurring: false, date: '2026-12-18', string: '2026-12-18' },
+    duration: { hours: 1, minutes: 0 }, recurrence: 'every week', project: { id: 'p', name: 'Home' }
+  } as any;
+  const openCard = () => {
+    const { syncManager } = makeSyncManager(props);
+    const update = jest.spyOn(syncManager, 'updateObsidianTaskAttribute').mockResolvedValue(undefined as any);
+    const { container } = render(TaskCard, {
+      taskSyncManager: syncManager, plugin: syncManager.plugin, params: { mode: 'multi-line' }
+    });
+    return { container, update };
+  };
+  let shown: jest.SpyInstance;
+  beforeEach(() => { shown = jest.spyOn(Menu.prototype, 'showAtPosition'); shown.mockClear(); });
+  const rightClick = async (target: Element) => {
+    await fireEvent.mouseDown(target, { button: 2 });
+    const native = await fireEvent.contextMenu(target);
+    return { native, items: shown.mock.contexts.flatMap((menu: any) => menu.__items) };
+  };
+
+  test.each([
+    ['.task-card-schedule-container', 'Remove scheduled date', 'schedule', null],
+    ['.task-card-due-container', 'Remove due date', 'due', null],
+    ['.task-card-duration-container', 'Remove duration', 'duration', null],
+    ['.task-card-recurrence-container', 'Remove repeat', 'recurrence', null],
+    ['.task-card-project .project-name', 'Remove project', 'project', null],
+    ['.task-card-description', 'Remove description', 'description', '']
+  ])('%s offers one thing: %s', async (selector, title, attribute, empty) => {
+    const { container, update } = openCard();
+    const { native, items } = await rightClick(container.querySelector(selector)!);
+    expect(native).toBe(false);
+    expect(items.map((item: any) => item.__title)).toEqual([title]);
+    items[0].__onClick();
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(update).toHaveBeenCalledWith(attribute, empty);
+  });
+
+  test('a label and the checkbox open only their own menu', async () => {
+    const { container } = openCard();
+    expect((await rightClick(container.querySelector('a.tag')!)).items
+      .map((item: any) => item.__title)).toEqual(['Edit', 'Remove label']);
+    shown.mockClear();
+    expect((await rightClick(container.querySelector('.task-card-checkbox')!)).items).toHaveLength(4);
+    expect(shown).toHaveBeenCalledTimes(1);
+  });
+
+  test('the rest of the card opens the card menu', async () => {
+    const { container } = openCard();
+    const { items } = await rightClick(container.querySelector('.task-card-content-project-line')!);
+    expect(items.map((item: any) => item.__title)).toEqual(['Collapse card', 'Delete task']);
+  });
+
+  test('text selected beforehand keeps the menu of the app', async () => {
+    const { container } = openCard();
+    const description = container.querySelector('.task-card-description')!;
+    document.getSelection()!.selectAllChildren(description);
+    expect((await rightClick(description)).native).toBe(true);
+    expect(shown).not.toHaveBeenCalled();
+    document.getSelection()!.removeAllRanges();
+  });
+});
 
 describe('TaskCard (smoke)', () => {
   test('a clipped live title opens on keyboard focus and closes when the card expands', async () => {

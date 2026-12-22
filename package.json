@@ -1,6 +1,6 @@
 {
   "name": "obsidian-taskcard",
-  "version": "0.5.13",
+  "version": "0.5.14",
   "description": "Task formatter with card view.",
   "main": "index.js",
   "scripts": {
@@ -37,10 +37,11 @@
     "@tsconfig/svelte": "^5.0.0",
     "@types/jest": "^29.5.3",
     "babel-jest": "^29.7.0",
-    "esbuild": "^0.18.17",
+    "esbuild": "^0.28.2",
     "esbuild-svelte": "^0.7.4",
     "eslint": "^9.39.5",
     "eslint-plugin-obsidianmd": "^0.4.1",
+    "fast-check": "^3.23.2",
     "jest": "^29.6.2",
     "jest-environment-jsdom": "^30.4.1",
     "jsdom": "^22.1.0",

@@ -12,7 +12,7 @@
     // import { ChevronsDownUp } from 'lucide-svelte'; // BUG: somehow doesn't work
     import ChevronsDownUp from '../components/icons/ChevronsDownUp.svelte';
     import MoreVertical from '../components/icons/MoreVertical.svelte';
-    import { Menu } from 'obsidian';
+    import { Menu, Platform } from 'obsidian';
     import { DescriptionParser } from '../taskModule/description';
     import Duration from './Duration.svelte';
     import Due from './Due.svelte';
@@ -21,6 +21,8 @@
     import AddAttributePopover from './AddAttributePopover.svelte';
     import { truncatedTitle } from './truncatedTitle';
     import { taskMarkdown } from './taskMarkdown';
+    import { fillCardMenu, fillPartMenu, fillPriorityMenu, keepsNativeMenu } from './taskCardMenus';
+    import type { CardAttribute } from './taskCardMenus';
 
     export let taskSyncManager: ObsidianTaskSyncManager;
     export let plugin: TaskCardPlugin;
@@ -95,151 +97,51 @@
       }
     }
 
-    function showPriorityMenu(event) {
+    function showPriorityMenu(event: MouseEvent) {
       event.preventDefault();
-      const priorityMenu = new Menu();
-      priorityMenu.addItem((item) => {
-          item.setTitle('1. High');
-          item.setIcon('star');
-          item.onClick((evt: MouseEvent | KeyboardEvent) => {
-            void updateTaskAttribute('priority', 1);
-          })
-      })
-      priorityMenu.addItem((item) => {
-          item.setTitle('2. Medium');
-          item.setIcon('star');
-          item.onClick((evt: MouseEvent | KeyboardEvent) => {
-            void updateTaskAttribute('priority', 2);
-          })
-      })
-      priorityMenu.addItem((item) => {
-          item.setTitle('3. Low');
-          item.setIcon('star');
-          item.onClick((evt: MouseEvent | KeyboardEvent) => {
-            void updateTaskAttribute('priority', 3);
-          })
-      })
-      priorityMenu.addItem((item) => {
-          item.setTitle('4. Basic');
-          item.setIcon('star');
-          item.onClick((evt: MouseEvent | KeyboardEvent) => {
-            void updateTaskAttribute('priority', 4);
-          })
-      })
-
-      priorityMenu.showAtPosition({ x: event.clientX, y: event.clientY });
-
+      const menu = new Menu();
+      fillPriorityMenu(menu, task.priority, (priority) => void updateTaskAttribute('priority', priority));
+      menu.showAtPosition({ x: event.clientX, y: event.clientY });
     }
 
-    function showCardMenu(event) {
+    function removeAttribute(attribute: CardAttribute) {
+      if (attribute === 'description') displayDescription = false;
+      if (attribute === 'schedule') displaySchedule = false;
+      if (attribute === 'due') displayDue = false;
+      if (attribute === 'recurrence') displayRecurrence = false;
+      if (attribute === 'duration') displayDuration = false;
+      const empty: Partial<Record<CardAttribute, unknown>> = { description: '', labels: [] };
+      void updateTaskAttribute(attribute, empty[attribute] ?? null);
+    }
+
+    function showCardMenu(event: MouseEvent) {
       event.preventDefault();
-      const cardMenu = new Menu();
-
-      // Group 0: Toggle single-line and multi-line mode
-      cardMenu.addItem((item) => {
-          item.setTitle('Switch to Preview Mode');
-          item.setIcon('list');
-          item.onClick((evt: MouseEvent | KeyboardEvent) => {
-            switchMode(evt, 'single-line');
-          });
-        });
-
-      // Separator
-      cardMenu.addSeparator();
-
-      // Group 1: Task Description and Schedule Date and Duration
-      if (taskSyncManager.obsidianTask.hasDescription()) {
-        cardMenu.addItem((item) => {
-          item.setTitle('Delete Description');
-          item.setIcon('trash');
-          item.onClick((evt) => {
-            displayDescription = false;
-            void updateTaskAttribute('description', '');
-          });
-        });
-      }
-
-      if (taskSyncManager.obsidianTask.hasSchedule()) {
-        cardMenu.addItem((item) => {
-          item.setTitle('Delete Schedule');
-          item.setIcon('trash');
-          item.onClick((evt) => {
-            displaySchedule = false;
-            void updateTaskAttribute('schedule', null);
-          });
-        });
-      }
-
-      if (taskSyncManager.obsidianTask.hasDue()) {
-        cardMenu.addItem((item) => {
-          item.setTitle('Delete Due');
-          item.setIcon('trash');
-          item.onClick((evt) => {
-            displayDue = false;
-            void updateTaskAttribute('due', null);
-          });
-        });
-      }
-
-      if (taskSyncManager.obsidianTask.hasRecurrence()) {
-        cardMenu.addItem((item) => {
-          item.setTitle('Delete Recurrence');
-          item.setIcon('trash');
-          item.onClick((evt) => {
-            displayRecurrence = false;
-            void updateTaskAttribute('recurrence', null);
-          });
-        });
-      }
-
-      if (taskSyncManager.obsidianTask.hasDuration()) {
-        cardMenu.addItem((item) => {
-          item.setTitle('Delete Duration');
-          item.setIcon('trash');
-          item.onClick((evt) => {
-            displayDuration = false;
-            void updateTaskAttribute('duration', null);
-          });
-        });
-      }
-
-      // Separator
-      cardMenu.addSeparator();
-
-      // Group 2: Labels and Projects
-      if (taskSyncManager.obsidianTask.hasAnyLabels()) {
-        cardMenu.addItem((item) => {
-          item.setTitle('Remove All Labels');
-          item.setIcon('trash');
-          item.onClick((evt) => {
-            void updateTaskAttribute('labels', []);
-          });
-        });
-      }
-
-      if (taskSyncManager.obsidianTask.hasProject()) {
-        cardMenu.addItem((item) => {
-          item.setTitle('Remove Project');
-          item.setIcon('trash');
-          item.onClick((evt) => {
-            void updateTaskAttribute('project', null);
-          });
-        });
-      }
-
-      // Separator
-      cardMenu.addSeparator();
-
-      // Group 3: Delete Task
-      cardMenu.addItem((item) => {
-        item.setTitle('Delete Task');
-        item.setIcon('trash');
-        item.onClick((evt) => {
-          taskSyncManager.deleteTask();
-        });
+      const menu = new Menu();
+      fillCardMenu(menu, taskSyncManager.obsidianTask, Platform.isMobile, {
+        collapse: (evt) => switchMode(evt, 'single-line'),
+        remove: removeAttribute,
+        deleteTask: () => void taskSyncManager.deleteTask()
       });
+      menu.showAtPosition({ x: event.clientX, y: event.clientY });
+    }
 
-      cardMenu.showAtPosition({ x: event.clientX, y: event.clientY });
+    // Selected text keeps the app's menu (copy). macOS selects the word under
+    // the pointer before it sends contextmenu, so look when the press begins.
+    let textWasSelected = false;
+    function noteSelection(event: MouseEvent) {
+      const selection = (event.target as Element).ownerDocument.getSelection();
+      textWasSelected = selection !== null && !selection.isCollapsed;
+    }
+
+    function showContextMenu(event: MouseEvent) {
+      const target = event.target as Element;
+      // the checkbox and the labels have already opened their own menu
+      if (event.defaultPrevented || textWasSelected || keepsNativeMenu(target)) return;
+      target.ownerDocument.getSelection()?.removeAllRanges();
+      const menu = new Menu();
+      if (!fillPartMenu(menu, taskSyncManager.obsidianTask, target, removeAttribute)) return showCardMenu(event);
+      event.preventDefault();
+      menu.showAtPosition({ x: event.clientX, y: event.clientY });
     }
 
     let displaySchedule: boolean = taskSyncManager.obsidianTask.hasSchedule() || taskSyncManager.getTaskCardStatus('scheduleStatus') === 'editing';
@@ -281,7 +183,8 @@
   </div>
 {:else}
 <!-- mode = multi-line -->
-  <div class="task-card-major-block">
+  <!-- svelte-ignore a11y-no-static-element-interactions -->
+  <div class="task-card-major-block" on:mousedown|capture={noteSelection} on:contextmenu={showContextMenu}>
     <div class="task-card-checkbox-wrapper">
       <input 
       type="checkbox" 
@@ -301,7 +204,8 @@
     </button>
   </div>
 
-  <div class="task-card-attribute-bottom-bar">
+  <!-- svelte-ignore a11y-no-static-element-interactions -->
+  <div class="task-card-attribute-bottom-bar" on:mousedown|capture={noteSelection} on:contextmenu={showContextMenu}>
     <div class="task-card-attribute-bottom-bar-left">
       <Schedule taskSyncManager={taskSyncManager} plugin={plugin} params={params} displaySchedule={displaySchedule} />
       <Duration taskSyncManager={taskSyncManager} params={params} displayDuration={displayDuration} />

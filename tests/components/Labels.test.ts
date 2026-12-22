@@ -198,7 +198,7 @@ describe('Labels', () => {
     expect(container.querySelector('input.task-card-label-input')).toBeNull();
   });
 
-  test('context menu Delete removes the right label', async () => {
+  test('context menu removes the right label', async () => {
     const showAtPosition = jest.spyOn(Menu.prototype, 'showAtPosition');
     const syncManager = makeSyncManager(['#dev', '#urgent']);
     const { container } = render(Labels, { props: { taskSyncManager: syncManager } });
@@ -208,9 +208,9 @@ describe('Labels', () => {
     expect(showAtPosition).toHaveBeenCalledTimes(1);
     const menu = (showAtPosition.mock as any).contexts[0] as any;
     const titles = menu.__items.map((item: any) => item.__title);
-    expect(titles).toEqual(['Edit', 'Delete']);
+    expect(titles).toEqual(['Edit', 'Remove label']);
 
-    const deleteItem = menu.__items.find((i: any) => i.__title === 'Delete');
+    const deleteItem = menu.__items.find((i: any) => i.__title === 'Remove label');
     deleteItem.__onClick(new MouseEvent('click'));
     await tick();
 

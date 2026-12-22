@@ -154,7 +154,9 @@ export class PositionedTaskCache {
       let fromClause = `#${this.indicatorTag}`;
       
       if (fileList && fileList.length > 0) {
-        const filePathsQuery = fileList.map(f => `"${f.replace('.md', '')}"`).join(' OR ');
+        // The full path, extension included: without it Dataview prefers a
+        // folder of the same name ("Garden/" over "Garden.md").
+        const filePathsQuery = fileList.map(f => `"${f}"`).join(' OR ');
         fromClause += ` AND (${filePathsQuery})`;
       }
       

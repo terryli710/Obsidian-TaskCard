@@ -1,5 +1,5 @@
 import { App, Plugin } from 'obsidian';
-import type { Editor, EditorPosition, PluginManifest } from 'obsidian';
+import type { Editor, PluginManifest } from 'obsidian';
 import type { TaskCardSettings } from './settings';
 import { DefaultSettings, SettingStore, SettingsTab } from './settings';
 import { logger } from './utils/log';
@@ -20,6 +20,8 @@ import { CodeBlockProcessor } from './renderer/StaticTaskListRenderer';
 import type { SyncMappings } from './api/syncTypes';
 import { ObsidianTask } from './taskModule/task';
 import { Notice } from 'obsidian';
+import { moveCursor, planBlockInsertion } from './editor/insertion';
+import { indicatorTagInsertion } from './taskModule/fieldSyntax';
 import { CompletedDecorationSync, createTaskCardLivePreviewConcealExtension } from './editor';
 import { QuickAddTaskModal } from './modal/quickAddTaskModal';
 import { getDataviewApi } from './utils/dataviewApi';
@@ -241,10 +243,11 @@ export default class TaskCardPlugin extends Plugin {
       id: 'add-query',
       name: 'Add query',
       editorCallback: (editor: Editor) => {
-        editor.replaceRange(
-          `\n\`\`\`${this.settings.parsingSettings.blockLanguage}\n\`\`\``,
-          editor.getCursor()
-        )
+        const plan = planBlockInsertion(
+          editor.getValue().split('\n'), editor.getCursor().line,
+          `\`\`\`${this.settings.parsingSettings.blockLanguage}\n\`\`\``
+        );
+        editor.replaceRange(plan.insertText, plan.insertFrom);
       }
     })
 
@@ -252,12 +255,12 @@ export default class TaskCardPlugin extends Plugin {
       id: 'add-task',
       name: 'Add task in a new line',
       editorCallback: (editor: Editor) => {
-        const editorPos: EditorPosition = editor.getCursor();
-        editor.replaceRange(
-          `\n- [ ]  #${this.settings.parsingSettings.indicatorTag}\n`,
-          editorPos
-        )
-        editor.setCursor(editor.getCursor().line + 1, 6)
+        const plan = planBlockInsertion(
+          editor.getValue().split('\n'), editor.getCursor().line,
+          `- [ ]  #${this.settings.parsingSettings.indicatorTag}`
+        );
+        editor.replaceRange(plan.insertText, plan.insertFrom);
+        moveCursor(editor, { line: plan.line, ch: 6 });
       }
     })
 
@@ -273,9 +276,9 @@ export default class TaskCardPlugin extends Plugin {
       id: 'append-indicator-tag',
       name: 'Append indicator tag',
       editorCallback: (editor: Editor) => {
-        const editorPos: EditorPosition = editor.getCursor();
-        const currentLine = editor.getLine(editorPos.line);
-        editor.replaceRange(` #${this.settings.parsingSettings.indicatorTag}`, { line: editorPos.line, ch: currentLine.length });
+        const { line } = editor.getCursor();
+        const tag = indicatorTagInsertion(editor.getLine(line), this.settings.parsingSettings.indicatorTag);
+        if (tag) editor.replaceRange(tag.text, { line, ch: tag.at });
       }
     })
 
@@ -318,7 +321,8 @@ export default class TaskCardPlugin extends Plugin {
           const isSubTask = prevIsTask && prevIndentation < indentation;
           if (isTask && !isSubTask) {
             // Append the indicator tag to the task and continue the loop instead of breaking it
-            newLines.push(line + ` #${this.settings.parsingSettings.indicatorTag}`);
+            const tag = indicatorTagInsertion(line, this.settings.parsingSettings.indicatorTag);
+            newLines.push(tag ? line.slice(0, tag.at) + tag.text + line.slice(tag.at) : line);
           } else {
             // If it's not a task, or it's a subtask, just add the original line
             newLines.push(line);

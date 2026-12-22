@@ -266,7 +266,7 @@ export class TaskParser {
     if (taskMarkdown.includes('\n')) {
       // process multi-line task - has description
       let lines = taskMarkdown.split('\n');
-      let descLines = lines.slice(1);
+      let descLines = lines.slice(1).map(line => line.replace(/\r$/, ''));
       const quotePrefix = sourcePrefix?.prefix.match(/^[ \t]*(?:>[ \t]*)+/)?.[0];
       if (quotePrefix) {
         const quoteDepth = (quotePrefix.match(/>/g) ?? []).length;
@@ -304,7 +304,8 @@ export class TaskParser {
     // 🔁 only consumes its trailing text when that text is a valid rule.
     const emojiFields = extractEmojiFields(
       taskMarkdown,
-      (rule) => parseRecurrenceRule(rule) !== null
+      parseRecurrenceRule,
+      new Set(KNOWN_FIELD_KEYS.filter((key) => inlineFields.known[key]?.trim()))
     );
     taskMarkdown = emojiFields.rest;
 
@@ -487,7 +488,10 @@ export class TaskParser {
           applyOrReport(key, rawValue, this.parseDuration(rawValue), (v) => (task.duration = v));
           break;
         case 'repeat':
-          applyOrReport(key, rawValue, this.parseRecurrence(rawValue), (v) => (task.recurrence = v));
+          applyOrReport(key, rawValue, this.parseRecurrence(rawValue), (v) => {
+            task.recurrence = v;
+            if (v !== rawValue.trim()) task.metadata.sourceRecurrence = { rule: v, text: rawValue.trim() };
+          });
           break;
         case 'project':
           // Unknown names are preserved (id-less) so the field survives a
@@ -570,7 +574,7 @@ export class TaskParser {
     if (taskMarkdown.includes('\n')) {
       // process multi-line task - has description
       let lines = taskMarkdown.split('\n');
-      let descLines = lines.slice(1);
+      let descLines = lines.slice(1).map(line => line.replace(/\r$/, ''));
       // Convert tabs to spaces
       descLines = descLines.map(convertLeadingTabsToSpaces);
 

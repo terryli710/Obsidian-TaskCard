@@ -252,14 +252,14 @@ describe('PositionedTaskCache', () => {
   });
 
   describe('refreshTasksByFileList', () => {
-    it('scopes the dataview query to the given files (without .md)', async () => {
+    it('scopes the dataview query to the given files', async () => {
       const { cache } = makeCache();
       const api = installApi([dataviewTask()]);
 
       await cache.refreshTasksByFileList(['work/tasks.md', 'notes/b.md']);
 
       expect(api.tryQuery).toHaveBeenCalledWith(
-        'TASK FROM #TaskCard AND ("work/tasks" OR "notes/b") WHERE contains(lower(text), "#taskcard")'
+        'TASK FROM #TaskCard AND ("work/tasks.md" OR "notes/b.md") WHERE contains(lower(text), "#taskcard")'
       );
       expect(cache.getLength()).toBe(1);
     });

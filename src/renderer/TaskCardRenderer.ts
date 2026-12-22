@@ -15,7 +15,7 @@
   import { countTaskDescriptionLines, parseTaskLine } from '../utils/taskLine';
   import type { TaskDisplayParams } from './postProcessor';
   import { extractBlockId } from '../taskModule/fieldSyntax';
-  import { markdownSourceContext } from '../utils/markdownSourceContext';
+  import { noteSourceContext } from '../utils/markdownSourceContext';
   
   export interface TaskItemData {
     // HTML information about the TaskItem
@@ -271,8 +271,7 @@
       // getSectionInfo.text is the full source snapshot used for this render.
       // Reading the vault here adds an async paint gap and can pair newer source
       // text with older DOM positions. Finish construction/mounting synchronously.
-      const sourceLines = mdSectionInfo.text.split('\n');
-      const sourceContext = markdownSourceContext(sourceLines);
+      const { lines: sourceLines, context: sourceContext } = noteSourceContext(mdSectionInfo.text);
       const mdSectionContent = sourceLines
         .slice(mdSectionInfo.lineStart, mdSectionInfo.lineEnd + 1).join('\n');
       const sectionLines = mdSectionContent.split('\n');
@@ -330,7 +329,7 @@
 
   }
 
-  function taskVisualKey(sourcePath: string, lines: string[], line: number): string {
+  function taskVisualKey(sourcePath: string, lines: readonly string[], line: number): string {
     const text = lines[line] ?? '';
     const id = extractBlockId(text).id;
     return JSON.stringify(id ? [sourcePath, 'id', id] : [sourcePath, 'line', line, text]);

@@ -2,9 +2,8 @@
 
 /**
  * Covers two code-review fixes on the quick-add modal:
- *  - computeQuickAddInsertion: the pure helper that decides where a
- *    quick-added task line lands in the active editor (never spliced
- *    mid-line into existing text).
+ *  - planBlockInsertion / appendBlock: where a quick-added task line lands
+ *    (never spliced mid-line, and never inside another block).
  *  - chip removal: clicking a chip's ✕ must strip the token's source text
  *    from the input (not just the chip), collapse doubled whitespace, and
  *    re-render the highlight/chip/preview trio.
@@ -15,42 +14,38 @@
  */
 import { writable } from 'svelte/store';
 import { App, MarkdownView, WorkspaceLeaf } from 'obsidian';
-import {
-  computeQuickAddInsertion,
-  QuickAddTaskModal
-} from '../src/modal/quickAddTaskModal';
+import { QuickAddTaskModal } from '../src/modal/quickAddTaskModal';
+import { appendBlock, planBlockInsertion } from '../src/editor/insertion';
 import { TaskFormatter } from '../src/taskModule/taskFormatter';
 
-describe('computeQuickAddInsertion', () => {
-  it('splices a mid-line cursor onto its own new line, after the existing text', () => {
-    const plan = computeQuickAddInsertion(0, 'Hello world', '- [ ] Review PR #TaskCard');
-    expect(plan.insertFrom).toEqual({ line: 0, ch: 'Hello world'.length });
-    expect(plan.insertText).toBe('\n- [ ] Review PR #TaskCard');
-    expect(plan.cursor).toEqual({ line: 1, ch: '- [ ] Review PR #TaskCard'.length });
+const TASK = '- [ ] Review PR #TaskCard';
+
+describe('planBlockInsertion', () => {
+  it('puts the task on a line of its own, whatever the cursor column', () => {
+    expect(planBlockInsertion(['Hello world'], 0, TASK))
+      .toEqual({ insertFrom: { line: 0, ch: 11 }, insertText: `\n${TASK}`, line: 1 });
   });
 
   it('fills an empty line in place, without prepending a blank line', () => {
-    const plan = computeQuickAddInsertion(3, '', '- [ ] Review PR #TaskCard');
-    expect(plan.insertFrom).toEqual({ line: 3, ch: 0 });
-    expect(plan.insertText).toBe('- [ ] Review PR #TaskCard');
-    expect(plan.insertText.startsWith('\n')).toBe(false);
-    expect(plan.cursor).toEqual({ line: 3, ch: '- [ ] Review PR #TaskCard'.length });
+    expect(planBlockInsertion(['a', '', 'b', ''], 3, TASK))
+      .toEqual({ insertFrom: { line: 3, ch: 0 }, insertText: TASK, line: 3 });
   });
 
-  it('appends a new line at EOF when the last line has no trailing newline', () => {
-    const plan = computeQuickAddInsertion(2, 'no trailing newline', '- [ ] Task #TaskCard');
-    expect(plan.insertFrom).toEqual({ line: 2, ch: 'no trailing newline'.length });
-    expect(plan.insertText).toBe('\n- [ ] Task #TaskCard');
-    expect(plan.cursor).toEqual({ line: 3, ch: '- [ ] Task #TaskCard'.length });
+  it('keeps the subtasks of the task under the cursor', () => {
+    expect(planBlockInsertion(['- [ ] a', '\t- [ ] b', '- [ ] c'], 0, TASK))
+      .toEqual({ insertFrom: { line: 1, ch: 8 }, insertText: `\n${TASK}`, line: 2 });
   });
+});
 
-  it('fills the blank last line Obsidian shows at EOF when the file already ends with a trailing newline', () => {
-    // Files ending in "\n" surface an extra empty final line in the editor;
-    // that's just the empty-line case again — no double blank line results.
-    const plan = computeQuickAddInsertion(4, '', '- [ ] Task #TaskCard');
-    expect(plan.insertFrom).toEqual({ line: 4, ch: 0 });
-    expect(plan.insertText).toBe('- [ ] Task #TaskCard');
-    expect(plan.cursor).toEqual({ line: 4, ch: '- [ ] Task #TaskCard'.length });
+describe('appendBlock (a note that is not open)', () => {
+  it.each([
+    ['', `${TASK}\n`],
+    ['text', `text\n${TASK}\n`],
+    ['text\n\n\n', `text\n${TASK}\n`],
+    ['hard break  \n', `hard break  \n${TASK}\n`],
+    ['one\r\ntwo\r\n', `one\r\ntwo\r\n${TASK}\r\n`]
+  ])('%j', (before, after) => {
+    expect(appendBlock(before, TASK)).toBe(after);
   });
 });
 
@@ -137,7 +132,7 @@ describe('QuickAddTaskModal', () => {
     const editorLines = ['Hello world'];
     const fakeEditor = {
       getCursor: jest.fn(() => ({ line: 0, ch: 5 })),
-      getLine: jest.fn((line: number) => editorLines[line] ?? ''),
+      getValue: () => editorLines.join('\n'),
       replaceRange: jest.fn((text: string, from: { line: number; ch: number }) => {
         const existing = editorLines[from.line] ?? '';
         const before = existing.slice(0, from.ch);

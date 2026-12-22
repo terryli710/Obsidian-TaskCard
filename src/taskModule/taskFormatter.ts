@@ -2,7 +2,7 @@ import { SettingStore } from '../settings';
 import { ObsidianTask } from './task';
 import { protectMarkdownSyntax } from '../utils/markdownSyntax';
 import { hasIndicatorTag } from '../utils/regexUtils';
-import { parseTaskLine, markdownColumn } from '../utils/taskLine';
+import { countTaskDescriptionLines, parseTaskLine, markdownColumn } from '../utils/taskLine';
 import {
   formatDurationValue,
   formatInlineField,
@@ -16,6 +16,7 @@ import {
   canonicalFieldValues, captureSourceLineState, lineStateMatches, patchTaskLine, UnsafeTaskLineEdit
 } from './taskLinePatch';
 import type { SourceLineState } from './taskLinePatch';
+import { patchDescription, trimBlankEnd } from './descriptionPatch';
 
 /**
  * Writes the TaskCard v2 on-disk format (docs/format-spec.md):
@@ -68,6 +69,13 @@ export class TaskFormatter {
    * the caller actually intends to write the task.
    */
   taskToLine(task: ObsidianTask, options: { mintId?: boolean } = {}): string {
+    const line = this.formatLine(task, options);
+    // Notes are split on LF, so every line of a CRLF note still ends in CR.
+    const sourceLine = task.metadata?.sourceMarkdown?.split('\n', 1)[0];
+    return sourceLine?.endsWith('\r') && !line.endsWith('\r') ? `${line}\r` : line;
+  }
+
+  private formatLine(task: ObsidianTask, options: { mintId?: boolean }): string {
     const mintId = options.mintId !== false;
     if (mintId) {
       this.ensureTaskId(task);
@@ -150,19 +158,25 @@ export class TaskFormatter {
       if (durationValue) fields.push(formatInlineField('duration', durationValue));
     }
     if (task.hasRecurrence()) {
-      fields.push(formatInlineField('repeat', task.recurrence.trim()));
+      // a rule the edit did not change keeps its wording ("every day when done")
+      const source = task.metadata?.sourceRecurrence;
+      fields.push(formatInlineField('repeat',
+        source?.rule === task.recurrence ? source.text : task.recurrence.trim()));
     }
     if (task.hasProject()) {
       fields.push(formatInlineField('project', task.project.name));
     }
-    if (this.writeCompletionDate && task.completed && task.completionDate) {
+    // The setting stops new dates; one the note already had stays, also on an
+    // open task (unchecking a task in a card clears the date itself).
+    const keepsDate = this.writeCompletionDate || task.metadata?.sourceTaskCompleted || !task.completed;
+    if (keepsDate && task.completionDate) {
       fields.push(formatInlineField('completion', task.completionDate));
     }
 
     // a foreign field that is really a known key is replaced, not duplicated,
     // when the canonical writer writes a value for that key
     const written = canonicalFieldValues(task);
-    if (!this.writeCompletionDate) written.completion = null;
+    if (!keepsDate) written.completion = null;
     for (const foreignField of task.metadata?.foreignFields ?? []) {
       const key = foreignField.match(/^[[(]([A-Za-z][A-Za-z0-9_-]*)::/)?.[1];
       const known = key ? normalizeFieldKey(key) : null;
@@ -181,8 +195,8 @@ export class TaskFormatter {
     let taskMarkdown = this.taskToLine(task);
 
     // Add description
-    if (task.description.length > 0) {
-      // for each line, add 4 spaces
+    const description = trimBlankEnd(task.description);
+    if (description.length > 0) {
       if (task.description === task.metadata?.sourceDescription && typeof task.metadata?.sourceDescriptionMarkdown === 'string') {
         taskMarkdown += '\n' + task.metadata.sourceDescriptionMarkdown;
       } else {
@@ -191,10 +205,24 @@ export class TaskFormatter {
         const listPrefix = sourcePrefix.slice(container.length).match(/^(?:[-*+]|\d+[.)])[ \t]+/)?.[0] ?? '- ';
         const containerColumn = markdownColumn(container);
         const continuation = container + ' '.repeat(Math.max(4, markdownColumn(listPrefix, containerColumn) - containerColumn));
-        taskMarkdown += `\n${continuation}${task.description.replace(/\n/g, '\n' + continuation)}`;
+        let patched = patchDescription(
+          task.metadata?.sourceDescription, task.metadata?.sourceDescriptionMarkdown, description, continuation
+        );
+        // After a blank line, deeply indented text is a code block of its own
+        // and no longer part of the task: fall back to the plain indentation.
+        const lines = [taskMarkdown, ...patched.split('\n')];
+        if (countTaskDescriptionLines(lines) !== lines.length - 1) {
+          patched = patchDescription(undefined, undefined, description, continuation);
+        }
+        const eol = /\r(?:\n|$)/.test(task.metadata?.sourceMarkdown ?? '') ? '\r\n' : '\n';
+        taskMarkdown = `${taskMarkdown.replace(/\r$/, '')}${eol}${patched.replace(/\n/g, eol)}`;
       }
     }
 
-    return taskMarkdown;
+    // The last line of a file has no line ending: never leave a lone CR there,
+    // and never drop the one a following line needs.
+    const source = task.metadata?.sourceMarkdown;
+    return source?.includes('\r')
+      ? taskMarkdown.replace(/\r$/, '') + (source.endsWith('\r') ? '\r' : '') : taskMarkdown;
   }
 }
