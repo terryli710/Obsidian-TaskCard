@@ -1,5 +1,5 @@
 import { MarkdownPostProcessorContext, MarkdownSectionInformation, Notice } from 'obsidian';
-import { moment } from '../utils/obsidianMoment';
+import { isoDay, moment } from '../utils/obsidianMoment';
 import { ObsidianTask } from './task';
 import { advanceRecurringTask } from './recurrence';
 import { hasTaskIdentity } from './fieldSyntax';
@@ -10,14 +10,6 @@ import { countTaskDescriptionLines, parseTaskLine, pickDuplicateIdentityMatch } 
 import { markdownSourceContext } from '../utils/markdownSourceContext';
 import { UnsafeTaskLineEdit } from './taskLinePatch';
 import { trimBlankEnd } from './descriptionPatch';
-import type { SyncMappings } from '../api/syncTypes';
-
-// Calendar sync is suspended, so plugin.externalAPIManager is loosely typed
-// (any | null); this is the surface this module calls when one is present.
-interface TaskSyncProvider {
-  updateTask(task: ObsidianTask, original: ObsidianTask): Promise<SyncMappings>;
-  deleteTask(task: ObsidianTask): void;
-}
 
 
 type TaskCardStatus = {
@@ -282,8 +274,7 @@ export class ObsidianTaskSyncManager implements ObsidianTaskSyncProps {
 
   private async syncSavedTask(original: ObsidianTask): Promise<void> {
     if (this.resolvedAmongDuplicates) return;
-    const provider = this.plugin.externalAPIManager as TaskSyncProvider | null | undefined;
-    const syncMetadata = await provider?.updateTask(
+    const syncMetadata = await this.plugin.externalAPIManager?.updateTask(
       this.obsidianTask.getCopy(), original
     );
     if (syncMetadata) this.obsidianTask.metadata.syncMappings = syncMetadata;
@@ -298,7 +289,7 @@ export class ObsidianTaskSyncManager implements ObsidianTaskSyncProps {
     const original = this.obsidianTask.getCopy();
     this.obsidianTask[key] = value;
     if (key === 'completed') {
-      this.obsidianTask.completionDate = value ? moment().format('YYYY-MM-DD') : null;
+      this.obsidianTask.completionDate = value ? isoDay(moment()) : null;
     }
     try {
       if (!await this.updateTaskToFile()) {
@@ -320,6 +311,7 @@ export class ObsidianTaskSyncManager implements ObsidianTaskSyncProps {
   // and a duplicate appeared". The completed copy also loses its recurrence
   // rule (the rule lives on in the new instance); otherwise unchecking and
   // re-checking the done copy would spawn another instance every time.
+  // An emoji line keeps the rule, as the Tasks plugin does (patchTickedEmojiLine).
   private async completeRecurringTask(): Promise<boolean> {
     const nextTask = advanceRecurringTask(this.obsidianTask);
     if (!nextTask) return false;
@@ -329,7 +321,7 @@ export class ObsidianTaskSyncManager implements ObsidianTaskSyncProps {
     const origTask = this.obsidianTask.getCopy();
     this.obsidianTask.completed = true;
     this.obsidianTask.recurrence = null;
-    this.obsidianTask.completionDate = moment().format('YYYY-MM-DD');
+    this.obsidianTask.completionDate = isoDay(moment());
     try {
       const completedMarkdown = this.formatTaskWithIndent(this.obsidianTask, indent);
       const nextMarkdown = this.formatTaskWithIndent(nextTask, indent);
@@ -398,11 +390,15 @@ export class ObsidianTaskSyncManager implements ObsidianTaskSyncProps {
 
   async deleteTask(): Promise<void> {
     const target = await this.prepareWrite();
-    // the emptied line keeps the line ending of a CRLF note
-    if (!target || !await this.writePrepared(target.expected.source.endsWith('\r') ? '\r' : '', target)) return;
+    if (!target) return;
+    const { source } = target.expected;
+    // The emptied line keeps the line ending of a CRLF note, and its quote
+    // marks: a bare empty line would cut a quote or callout in two.
+    const quote = /^[ \t]*(?:>[ \t]*)+/.exec(source)?.[0].trimEnd() ?? '';
+    if (!await this.writePrepared(quote + (source.endsWith('\r') ? '\r' : ''), target)) return;
     if (this.resolvedAmongDuplicates) return;
 
-    (this.plugin.externalAPIManager as TaskSyncProvider | null | undefined)?.deleteTask(this.obsidianTask);
+    this.plugin.externalAPIManager?.deleteTask(this.obsidianTask);
     await this.plugin.removeSyncMappings(this.obsidianTask.id);
   }
 }

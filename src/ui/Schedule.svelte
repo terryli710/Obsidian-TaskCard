@@ -194,7 +194,7 @@
     tempElement.style.padding = style?.getPropertyValue('padding') ?? '';
     tempElement.style.position = 'absolute';
     tempElement.style.left = '-9999px';
-    tempElement.innerHTML = node.value.replace(/ /g, '&nbsp;');
+    tempElement.textContent = node.value.replace(/ /g, '\u00a0');
     ownerDocument.body.appendChild(tempElement);
 
     // Get the width of the temporary element
@@ -247,6 +247,7 @@
 {#if displaySchedule}
   <div class="task-card-schedule-container {params.mode === 'single-line' ? 'mode-single-line' : 'mode-multi-line'} {taskScheduleStatus ? taskScheduleStatus : ''}"
     class:day-only={!schedule?.time}
+    class:is-editing={interactive && taskSyncManager.getTaskCardStatus('scheduleStatus') === 'editing'}
     class:suggestions-open={suggestionsOpen}
     on:click={canEdit ? toggleEditMode : null}
     on:keydown={canEdit ? toggleEditMode : null}

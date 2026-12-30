@@ -19,3 +19,10 @@ export const moment = obsidianMoment as unknown as typeof momentPkg;
 
 /** Convenience alias so callers don't reach for the UMD global namespace. */
 export type Moment = ReturnType<typeof moment>;
+
+/**
+ * A day as notes store it, `2026-07-10`. Obsidian sets moment to its interface
+ * language, and in Arabic, Persian, Hindi and Bengali a plain `format()` writes
+ * the digits of that language, which no plugin reads back as a date.
+ */
+export const isoDay = (date: Moment): string => date.clone().locale('en').format('YYYY-MM-DD');

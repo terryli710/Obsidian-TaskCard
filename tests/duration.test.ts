@@ -111,3 +111,9 @@ describe('text with units reads exactly as before', () => {
     expect(parseDurationInputValue('-5m')).toBeNull();
   });
 });
+
+test('a comma before one or two digits is a decimal comma', () => {
+  expect(parseDurationMinutes('1,5h')).toBe(90);
+  expect(parseDurationMinutes('0,25 h')).toBe(15);
+  expect(parseDurationMinutes('1,000m')).toBe(1000);
+});

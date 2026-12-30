@@ -2,29 +2,32 @@
 
 **把你的任务清楚展示给你。**
 
-如果你在 Obsidian 里面管理任务，那么不用做任何妥协，Task Card 可以把你的 Markdown 格式任务变成卡片。你可以自由展开、完成，还可以汇总成列表或者矩阵。而你的笔记，依然保持纯 Markdown 格式。
+Task Card 把你 Obsidian 笔记里的 Markdown 任务变成卡片：可以展开、编辑、完成，还可以汇总成列表或者矩阵，而笔记依然是纯 Markdown。
 
-![只需在任务上加 #TaskCard，它就会变成一张卡片。](assets/readme/hero.gif)
+![写一个带 #TaskCard 的任务，切换到阅读视图，它就是一张卡片；展开它，加上截止日期。](assets/readme/first-card.gif)
 
-**安装：** 在 Obsidian 中打开 **设置 → 第三方插件 → 浏览**，搜索 **Task Card**，点 **安装**，再点 **启用**。查询列表和矩阵还需要安装 [Dataview](https://github.com/blacksmithgu/obsidian-dataview)。
+**安装：** 在 Obsidian 中打开 **设置 → 第三方插件**；如果还没启用第三方插件，先点 **退出受限模式**。点 **浏览**，搜索 **Task Card**，点 **安装**，再点 **启用**，然后关掉设置。查询列表和矩阵还需要安装 [Dataview](https://github.com/blacksmithgu/obsidian-dataview)。
 
 [在 Obsidian 中打开](obsidian://show-plugin?id=task-card) · [插件主页](https://community.obsidian.md/plugins/task-card) · [最新版本](https://github.com/terryli710/Obsidian-TaskCard/releases/latest) · [English](README.md)
 
-## 建立一个任务卡片
+## 60 秒做出第一张卡片
 
-在任何 Obsidian 任务里面，加上 `#TaskCard`：
+1. 在任何笔记里，给一个任务加上 `#TaskCard`：
 
-```markdown
-- [ ] Book a weekend away #TaskCard
-```
+   ```markdown
+   - [ ] Book a weekend away #TaskCard
+   ```
 
-点击可以展开任务卡，还可以完成子任务。不喜欢 #TaskCard？你可以改成任何标签。
+2. 切换到阅读视图：按 **Ctrl+E**（Mac 上是 **Cmd+E**），或者点笔记右上角的书本图标。这个任务现在是一张卡片。
+3. 点击卡片展开它，再点右下角的 **+**，加上截止日期、项目或者描述。日期可以直接输入 `friday` 这样的英文，然后按回车。
+
+收起的卡片只显示标题、计划时间和子任务进度，展开就能看到截止日期和其他内容。再按一次第 2 步的快捷键，就回到编辑。编辑的时候，任务仍然是一行文字，光标移到标签上时才会显示标签。不喜欢 #TaskCard？可以在 Task Card 的设置里改成任何标签。
 
 ## 从一行任务，到一张完整的卡片
 
 ![点击卡片上的 +，依次加上截止日期、时间、时长、优先级、项目、标签和重复规则，然后在描述里写下子任务](assets/readme/grow.gif)
 
-只需点击卡片上的 +，就能直接加上日期、时间、时长、优先级、项目、标签和重复规则；在描述里写上复选框，就是子任务。
+展开卡片，点 **+**，就能加上日期、时长、优先级、项目、标签和重复规则。**Due** 是截止日期，**Scheduled** 是你打算做它的时间，两个都可以带上钟点，比如 `friday 3pm`。描述里每一行用 `- [ ]` 开头，就是子任务。
 
 ## 展开卡片，勾选完成
 
@@ -54,7 +57,7 @@ sortBy: "due"
 ```
 ````
 
-点击 Edit，定制你的任务表单。
+点列表下方的 **Edit**，可以用表单修改这些选项。
 
 ## 艾森豪威尔矩阵
 
@@ -66,7 +69,7 @@ sortBy: "due"
 
 ![在实时预览里输入一条带字段的任务，字段变成小标签](assets/readme/chips.gif)
 
-在实时预览模式下，项目、日期和重复规则会显示成文字旁边的小标签，写的时候笔记依然可读。当然，也可以用命令去快速添加任务：试试 **Quick add task** 命令，然后输入自然语言任务，比如 `Review the draft tomorrow 3pm for 1h !high #writing @Studio every week`。
+在实时预览模式下，项目、日期和重复规则会显示成文字旁边的小标签，写的时候笔记依然可读。当然，也可以用命令去快速添加任务：试试 **Quick add task** 命令，然后输入自然语言任务，比如 `Review the draft tomorrow 3pm for 1h !high #writing @Studio every week`。任务会加到你当前打开的笔记里，日期就是它的截止日期。（Studio 已经是你的项目时，`@Studio` 才会生效；项目可以在卡片上或者 Task Card 设置里添加。）
 
 ## 你的主题，你的任务
 
@@ -80,13 +83,13 @@ Task Card 的颜色和字体都来自你的 Obsidian 主题。我们完成了绝
 - [ ] Book flights to Tokyo #travel #TaskCard [priority:: high] [due:: 2026-12-16] [project:: Japan Trip] ^tc-b3xr9d
 ```
 
-- **笔记始终属于你。** 字段用的是 Dataview 行内字段，标签就是普通的 #标签，任务身份用的是 Obsidian 的块 ID。即使你删掉了 Task Card 插件，你的任务依然完全可读。
+- **笔记始终属于你。** 字段用的是 Dataview 行内字段，标签就是普通的 #标签。第一次编辑卡片时，这一行末尾还会加上一个短 ID，比如 `^tc-b3xr9d`，它是 Obsidian 的块 ID。即使你删掉了 Task Card 插件，你的任务依然完全可读。
 - **已有任务无缝应用。** [Tasks 插件](https://github.com/obsidian-tasks-group/obsidian-tasks) 的任务保留原来的 emoji 或 Dataview 字段，直到你通过卡片编辑它。
 - **重复任务自动生成。** 完成一条重复任务，Task Card 会按 Tasks 的重复语法生成下一条。
 
 ## 手动安装
 
-从 [最新版本](https://github.com/terryli710/Obsidian-TaskCard/releases/latest) 下载 `plugin-release.zip`，把 `main.js`、`manifest.json` 和 `styles.css` 放进 `.obsidian/plugins/task-card/`，然后启用 Task Card。
+从 [最新版本](https://github.com/terryli710/Obsidian-TaskCard/releases/latest) 下载 `main.js`、`manifest.json` 和 `styles.css`，放进仓库的文件夹 `.obsidian/plugins/task-card/`。没有这个文件夹就新建一个；`.obsidian` 是隐藏文件夹。重启 Obsidian，打开 **设置 → 第三方插件**，如果还没启用第三方插件，先点 **退出受限模式**，再启用 Task Card。
 
 ## 常见问题
 

@@ -10,6 +10,7 @@
   import Text from 'lucide-svelte/dist/svelte/icons/text.svelte';
   import type { ObsidianTask, Priority } from '../taskModule/task';
   import { PRIORITY_OPTIONS } from './taskCardMenus';
+  import { openSurface } from './openSurface';
 
   export let task: ObsidianTask;
   export let onStartEditing: (attribute: string) => void;
@@ -147,6 +148,7 @@
       class="task-card-add-attribute-popover"
       data-testid="add-attribute-popover"
       use:dismissOnOutsideInteraction
+      use:openSurface
     >
       {#each missingAttributes as attribute (attribute)}
         <div class="task-card-add-attribute-item">

@@ -17,7 +17,7 @@ import { TaskCardCache } from './query';
 import { CreateProjectModal } from './modal/createProjectModal';
 import { TaskChangeAPI, TaskChangeEvent, TaskChangeType, getUpdatedProperties } from './taskModule/taskAPI';
 import { CodeBlockProcessor } from './renderer/StaticTaskListRenderer';
-import type { SyncMappings } from './api/syncTypes';
+import type { CalendarPull, SyncMappings, TaskSyncProvider } from './api/syncTypes';
 import { ObsidianTask } from './taskModule/task';
 import { Notice } from 'obsidian';
 import { moveCursor, planBlockInsertion } from './editor/insertion';
@@ -41,10 +41,10 @@ export default class TaskCardPlugin extends Plugin {
   public cache: TaskCardCache;
   // Calendar sync is suspended in this release: no provider is constructed, so
   // these stay null and every sync notification below no-ops. They remain
-  // declared (loosely typed) so the dev-only provider modules and the tests
-  // that inject a fake manager still compile.
-  public externalAPIManager: any = null;
-  public googleCalendarPull: any = null;
+  // declared for the dev-only provider modules and the tests that inject a
+  // fake manager.
+  public externalAPIManager: TaskSyncProvider | null = null;
+  public googleCalendarPull: CalendarPull | null = null;
   public quickAddLastTargetPath: string | null = null;
 
   private static instance: TaskCardPlugin;

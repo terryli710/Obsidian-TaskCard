@@ -13,7 +13,7 @@ import {
   priorityNumberToWord
 } from './fieldSyntax';
 import {
-  canonicalFieldValues, captureSourceLineState, lineStateMatches, patchTaskLine, UnsafeTaskLineEdit
+  canonicalFieldValues, captureSourceLineState, lineStateMatches, patchTaskLine, patchTickedEmojiLine, UnsafeTaskLineEdit
 } from './taskLinePatch';
 import type { SourceLineState } from './taskLinePatch';
 import { patchDescription, trimBlankEnd } from './descriptionPatch';
@@ -75,6 +75,14 @@ export class TaskFormatter {
     return sourceLine?.endsWith('\r') && !line.endsWith('\r') ? `${line}\r` : line;
   }
 
+  private readLineState(line: string): SourceLineState | undefined {
+    try {
+      return this.lineStateOf(line);
+    } catch {
+      return undefined;
+    }
+  }
+
   private formatLine(task: ObsidianTask, options: { mintId?: boolean }): string {
     const mintId = options.mintId !== false;
     if (mintId) {
@@ -99,10 +107,20 @@ export class TaskFormatter {
       ? ` ^${task.id}` : '';
 
     // An existing field-style line is patched in place so nothing TaskCard
-    // cannot represent is lost; other lines fall through to the canonical writer.
+    // cannot represent is lost, and so is an emoji line that was only ticked;
+    // other lines fall through to the canonical writer.
     const sourceLineState = task.metadata?.sourceLineState;
     const sourceMarkdown = task.metadata?.sourceMarkdown;
-    if (sourceLineState && typeof sourceMarkdown === 'string') {
+    if (sourceLineState?.emoji && typeof sourceMarkdown === 'string') {
+      const ticked = patchTickedEmojiLine(sourceMarkdown.split('\n', 1)[0], task, sourceLineState, {
+        writeCompletionDate: this.writeCompletionDate, idSuffix, status
+      });
+      const ignored = this.writeCompletionDate ? [] : ['completion' as const];
+      if (ticked && (!this.lineStateOf || lineStateMatches(this.readLineState(ticked.line), ticked.intended, ignored))) {
+        return ticked.line;
+      }
+    }
+    if (sourceLineState && sourceLineState.emoji !== 'values' && typeof sourceMarkdown === 'string') {
       const sourceLine = sourceMarkdown.split('\n', 1)[0];
       const patched = patchTaskLine(sourceLine, task, sourceLineState, {
         writeCompletionDate: this.writeCompletionDate,
@@ -112,18 +130,11 @@ export class TaskFormatter {
       });
       if (patched !== null) {
         if (this.lineStateOf) {
-          const readLine = (line: string) => {
-            try {
-              return this.lineStateOf(line);
-            } catch {
-              return undefined;
-            }
-          };
           const intended = captureSourceLineState(task);
           // A field the edit did not change keeps its text (for example
           // `[due:: tomorrow]`), so it must read as the source line reads it
           // now, which can differ from when the card was opened.
-          const sourceNow = readLine(sourceLine);
+          const sourceNow = this.readLineState(sourceLine);
           if (sourceNow) {
             for (const key of Object.keys(intended.fields) as Array<keyof typeof intended.fields>) {
               if (intended.fields[key] === sourceLineState.fields[key]) intended.fields[key] = sourceNow.fields[key];
@@ -132,7 +143,7 @@ export class TaskFormatter {
           // With completion dates off, the completion field is left exactly
           // as written, so its parsed value follows the checkbox, not the edit.
           const ignored = this.writeCompletionDate ? [] : ['completion' as const];
-          if (!lineStateMatches(readLine(patched), intended, ignored)) throw new UnsafeTaskLineEdit(patched);
+          if (!lineStateMatches(this.readLineState(patched), intended, ignored)) throw new UnsafeTaskLineEdit(patched);
         }
         return patched;
       }

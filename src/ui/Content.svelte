@@ -36,18 +36,24 @@
     // Uniform edit-mode contract (all card fields): Enter and focus loss both
     // commit; Escape is the only discard path. Unchanged values close the
     // editor without a file write.
+    // contenteditable can pick up NBSPs, and drag-drops can carry newlines; a
+    // task is a single markdown line, so flatten first
+    const flatten = (text: string) => text.replace(/\u00A0/g, ' ').replace(/\s*\r?\n\s*/g, ' ');
+
     function commitEdit() {
         if (!isEditing) return;
         isEditing = false;
-        // contenteditable can pick up NBSPs, and drag-drops can carry
-        // newlines; a task is a single markdown line, so flatten first
-        content = content.replace(/\u00A0/g, ' ').replace(/\s*\r?\n\s*/g, ' ');
+        content = flatten(content);
         if (content.trim() === '') {
             // a task line needs content; treat an emptied editor as a cancel
             content = taskSyncManager.obsidianTask.content;
             return;
         }
-        if (content === taskSyncManager.obsidianTask.content) return;
+        // the note may hold an NBSP itself: that alone is no edit
+        if (content === flatten(taskSyncManager.obsidianTask.content)) {
+            content = taskSyncManager.obsidianTask.content;
+            return;
+        }
         taskSyncManager.updateObsidianTaskAttribute('content', content);
     }
 

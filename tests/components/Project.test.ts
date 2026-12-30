@@ -73,6 +73,7 @@ describe('Project', () => {
     expect(dot.style.backgroundColor).toBe('rgb(255, 0, 0)');
     // no project name in single-line mode
     expect(container.querySelector('.project-name')).toBeNull();
+    expect(dot.parentElement!.classList.contains('has-project')).toBe(true);
   });
 
   test('single-line mode renders an empty block when the task has no project', () => {
@@ -84,6 +85,7 @@ describe('Project', () => {
     });
 
     expect(container.querySelector('span.project-color')).toBeNull();
+    expect(container.querySelector('.has-project')).toBeNull();
   });
 
   test('multi-line mode renders the project name and dot', () => {

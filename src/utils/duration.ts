@@ -4,6 +4,9 @@ const BARE_NUMBER = /^\d+(?:\.\d+)?$/;
 const CLOCK = /^(\d+):(\d{1,2})$/;
 // parse-duration 2.x reads "1 30" as 130 (a space as thousands separator)
 const SPACED_DIGITS = /\d\s+\d/;
+// "1,5h" is one and a half hours in most of Europe; parse-duration drops the
+// comma and reads 15. Three digits after it are thousands and stay.
+const DECIMAL_COMMA = /(\d),(\d{1,2})(?!\d)/g;
 
 /**
  * Minutes in a duration a user typed or a task field holds, or null.
@@ -21,7 +24,7 @@ const SPACED_DIGITS = /\d\s+\d/;
  * Text with units ("90m", "1.5h", "2 hours", "1h 30m") goes to parse-duration.
  */
 export function parseDurationMinutes(text: string): number | null {
-  const value = text.trim();
+  const value = text.trim().replace(DECIMAL_COMMA, '$1.$2');
   if (!value) return null;
   if (BARE_NUMBER.test(value)) return Number(value);
   const clock = value.match(CLOCK);

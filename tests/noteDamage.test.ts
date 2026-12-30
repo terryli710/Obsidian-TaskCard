@@ -1,5 +1,12 @@
 /** Whole-note regressions: a card edit changes what the user edited and nothing else. */
+import moment from 'moment';
+import 'moment/locale/ar';
+import 'moment/locale/fa';
+import 'moment/locale/hi';
+import 'moment/locale/bn';
 import { makeNoteHarness } from './__helpers__/noteHarness';
+
+moment.locale('en'); // importing a locale also switches to it
 
 const { openCard } = makeNoteHarness();
 const note = (...lines: string[]) => lines.join('\n');
@@ -106,6 +113,10 @@ describe('CRLF notes', () => {
 });
 
 describe('emoji tasks, first card edit', () => {
+  it.each(['📅', '📆', '🗓', '🗓\uFE0F'])('reads %s as the due date, as Tasks does', (sign) => {
+    const { task } = openCard(`- [ ] Pay rent #TaskCard 🔁 every week ${sign} 2027-01-09`, 0);
+    expect([task.content, task.due?.date, task.recurrence]).toEqual(['Pay rent', '2027-01-09', 'every week']);
+  });
   const edited = async (line: string, key = 'duration', value: unknown = { hours: 0, minutes: 45 }) => {
     const card = openCard(line, 0);
     await card.manager.updateObsidianTaskAttribute(key, value);
@@ -155,5 +166,33 @@ describe('emoji tasks, first card edit', () => {
   it('a repeat rule set on the card replaces "when done"', async () => {
     const line = await edited('- [ ] Plan #TaskCard 🔁 every day when done ^tc-aaaaaa', 'recurrence', 'every month');
     expect(line).toBe('- [ ] Plan #TaskCard [repeat:: every month] ^tc-aaaaaa');
+  });
+});
+
+describe('deleting a task inside a quote or callout', () => {
+  it('keeps the callout in one piece', async () => {
+    const card = openCard(note('> [!todo] Callout', '> - [ ] Plan #TaskCard ^tc-aaaaaa', '>     - [ ] sub', '> more text', 'after'), 1);
+    await card.manager.deleteTask();
+    expect(card.read()).toBe(note('> [!todo] Callout', '>', '> more text', 'after'));
+  });
+  it('keeps both marks of a quote in a quote', async () => {
+    const card = openCard(note('> [!note]', '> > - [ ] Plan #TaskCard ^tc-aaaaaa', '> > more'), 1);
+    await card.manager.deleteTask();
+    expect(card.read()).toBe(note('> [!note]', '> >', '> > more'));
+  });
+});
+
+describe.each(['ar', 'fa', 'hi', 'bn'])('Obsidian in a language with its own digits (%s)', (language) => {
+  beforeEach(() => { moment.locale(language); });
+  afterEach(() => { moment.locale('en'); });
+  it('ticking a task writes a date other plugins can read', async () => {
+    const card = openCard('- [ ] Plan #TaskCard ^tc-aaaaaa', 0);
+    await card.manager.updateObsidianTaskAttribute('completed', true);
+    expect(card.read()).toMatch(/^- \[x\] Plan #TaskCard \[completion:: \d{4}-\d{2}-\d{2}\] \^tc-aaaaaa$/);
+  });
+  it('the next task of a repeating one gets readable dates', async () => {
+    const card = openCard('- [ ] Plan #TaskCard [due:: 2027-01-04] [scheduled:: 2027-01-02] [repeat:: every week] ^tc-aaaaaa', 0);
+    await card.manager.updateObsidianTaskAttribute('completed', true);
+    expect(card.read().split('\n')[1]).toMatch(/\[due:: 2027-01-11\] \[scheduled:: 2027-01-09\]/);
   });
 });

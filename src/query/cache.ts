@@ -6,6 +6,7 @@ import type { STask } from 'obsidian-dataview/lib/data-model/serialized/markdown
 import { normalizePath } from 'obsidian';
 import { logger } from '../utils/log';
 import { SettingStore } from '../settings';
+import { canonicalQueryDate } from './queryDate';
 import { SugarDate } from '../utils/sugarDate';
 import { markdownSourceContext } from '../utils/markdownSourceContext';
 
@@ -252,6 +253,7 @@ export class TaskDatabase extends IndexedMapDatabase<PositionedTaskProperties> {
     const filePathPrefix = filePathQuery ? normalizePath(filePathQuery) : '';
     const normalizeLabel = (label: string) => label.replace(/^#+/, '').toLowerCase();
     const labelPrefixes = (labelQuery ?? []).map(normalizeLabel).filter(Boolean);
+    const [start, end] = (scheduleDateTimeQuery ?? ['', '']).map(canonicalQueryDate);
     const expression: LogicalExpression<PositionedTaskProperties> = {
       operator: 'AND',
       operands: [
@@ -267,8 +269,6 @@ export class TaskDatabase extends IndexedMapDatabase<PositionedTaskProperties> {
           if (!scheduleDateTimeQuery || (scheduleDateTimeQuery.length === 2 && scheduleDateTimeQuery[0] === '' && scheduleDateTimeQuery[1] === '')) {
             return true;
           }
-          const [start, end] = scheduleDateTimeQuery;
-        
           // If the task has a schedule date
           if (task.schedule) {
             // Compare on the resolved date/time, never `string`: a raw

@@ -170,6 +170,7 @@
 
 {#if displayRecurrence}
   <div class="task-card-recurrence-container {params.mode === 'single-line' ? 'mode-single-line' : 'mode-multi-line'}"
+    class:is-editing={interactive && taskSyncManager.getTaskCardStatus('recurrenceStatus') === 'editing'}
     class:suggestions-open={suggestionsOpen}
     on:click={interactive ? toggleEditMode : null}
     on:keydown={interactive ? toggleEditMode : null}

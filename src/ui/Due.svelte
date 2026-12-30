@@ -196,7 +196,7 @@
     tempElement.style.padding = style?.getPropertyValue('padding') ?? '';
     tempElement.style.position = 'absolute';
     tempElement.style.left = '-9999px';
-    tempElement.innerHTML = node.value.replace(/ /g, '&nbsp;');
+    tempElement.textContent = node.value.replace(/ /g, '\u00a0');
     ownerDocument.body.appendChild(tempElement);
 
     // Get the width of the temporary element
@@ -248,6 +248,7 @@
 {#if displayDue}
   <div class="task-card-due-container {params.mode === 'single-line' ? 'mode-single-line' : 'mode-multi-line'} {taskDueStatus ? taskDueStatus : ''}"
     class:day-only={!due?.time}
+    class:is-editing={interactive && taskSyncManager.getTaskCardStatus('dueStatus') === 'editing'}
     class:suggestions-open={suggestionsOpen}
     on:click={interactive ? toggleEditMode : null}
     on:keydown={interactive ? toggleEditMode : null}

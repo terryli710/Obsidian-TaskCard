@@ -252,7 +252,7 @@ describe('taskLinePatch', () => {
 
     it('falls back to the canonical writer for emoji lines', () => {
       const task = parse('- [ ] A #TaskCard 📅 2026-11-20 [lane:: q]');
-      expect(task.metadata.sourceLineState).toBeUndefined();
+      expect(task.metadata.sourceLineState.emoji).toBe('values');
       expect(write(task).replace(/ \^tc-\w+$/, '')).toBe(
         '- [ ] A #TaskCard [due:: 2026-11-20] [lane:: q]'
       );

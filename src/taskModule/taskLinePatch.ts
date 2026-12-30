@@ -8,9 +8,12 @@ import {
   formatDurationValue,
   formatInlineField,
   formatScheduleValue,
-  priorityNumberToWord
+  priorityNumberToWord,
+  TASKS_EMOJI_SIGNIFIER
 } from './fieldSyntax';
 import { parseTaskLine } from '../utils/taskLine';
+import { protectMarkdownSyntax } from '../utils/markdownSyntax';
+import { trimBlankEnd } from './descriptionPatch';
 
 /**
  * Patch-based line writing (docs/format-spec.md, "Ordering when TaskCard
@@ -42,6 +45,12 @@ export interface SourceLineState {
   fields: FieldValues;
   content: string;
   labels: string[];
+  /**
+   * The line uses the Tasks emoji format, so a tick keeps it. 'values': the
+   * emoji hold values TaskCard reads, and any other edit writes fields.
+   * 'text': only a 🆔, ⛔ or 🏁, which TaskCard keeps as text.
+   */
+  emoji?: 'values' | 'text';
 }
 
 export function captureSourceLineState(task: ObsidianTask): SourceLineState {
@@ -234,4 +243,105 @@ export function patchTaskLine(
     opts.status +
     prefix.prefix.slice(prefix.statusOffset + 1);
   return `${head}${newBody}${finalSuffix}`;
+}
+
+/** A trailing 🆔, ⛔ or 🏁 as Tasks writes them; elsewhere they are just emoji. */
+const TASKS_TEXT_SIGN = /(?:🆔\uFE0F?\s*[\w-]+|⛔\uFE0F?\s*[\w-]+(?:\s*,\s*[\w-]+)*|🏁\uFE0F?\s*(?:keep|delete))(?:\s+#[^\s#]+)*$/iu;
+
+/** Whether a line without readable emoji values still ends the way Tasks writes it. */
+export function endsInTasksText(line: string): boolean {
+  const { rest } = extractBlockId(line.trimEnd());
+  const match = TASKS_TEXT_SIGN.exec(rest);
+  return !!match && !protectMarkdownSyntax(rest).contains(match.index) &&
+    !findInlineFieldSpans(rest).some((span) => span.from <= match.index && match.index < span.to);
+}
+
+/** Fields the Tasks plugin reads in its Dataview format. */
+const TASKS_FIELD = /^(?:priority|start|created|scheduled|due|completion|cancelled|repeat|onCompletion|id|dependsOn)$/i;
+
+const EMOJI_DATES = {
+  due: { signs: '📅📆🗓', written: '📅' },
+  scheduled: { signs: '⏳⌛', written: '⏳' },
+  completion: { signs: '✅', written: '✅' }
+} as const;
+
+/** A description with every checkbox open, to tell a ticked subtask from an edit. */
+const withOpenBoxes = (description: string | undefined) => trimBlankEnd(description ?? '')
+  .replace(/^((?:[ \t]*>)*[ \t]*(?:[-*+]|\d+[.)])[ \t]+\[).(?=\])/gm, '$1 ');
+
+/**
+ * A tick on a line in the Tasks emoji format. The Tasks plugin reads one
+ * format per vault, and nothing in front of text it does not know, so a line
+ * turned into fields by a mere tick loses its dates, priority and repeat rule
+ * there. Only the checkbox, the completion date and a missing block id change;
+ * the next instance of a repeating task also gets its new dates. Null: the
+ * edit changes something else, and the canonical writer writes the line.
+ */
+export function patchTickedEmojiLine(
+  sourceLine: string,
+  task: ObsidianTask,
+  state: SourceLineState,
+  opts: Omit<PatchOptions, 'canonicalText'>
+): { line: string; intended: SourceLineState } | null {
+  const prefix = parseTaskLine(sourceLine);
+  if (!prefix) return null;
+  const nextInstance = task.metadata?.isNextInstance === true;
+  const statusChanged = opts.status !== prefix.status;
+  const intended = captureSourceLineState(task);
+  const subtaskTicked = trimBlankEnd(task.description ?? '') !== trimBlankEnd(task.metadata?.sourceDescription ?? '');
+  if (!statusChanged && !nextInstance && !subtaskTicked) return null;
+  if (intended.content !== state.content || intended.labels.join('\n') !== state.labels.join('\n') ||
+    withOpenBoxes(task.description) !== withOpenBoxes(task.metadata?.sourceDescription)) return null;
+  // the completed copy keeps its rule, as Tasks writes it itself
+  if (statusChanged && intended.fields.repeat === null) intended.fields.repeat = state.fields.repeat;
+  for (const key of KNOWN_FIELD_KEYS) {
+    if (key === 'completion' || (nextInstance && (key === 'due' || key === 'scheduled'))) continue;
+    if (intended.fields[key] !== state.fields[key]) return null;
+  }
+
+  const { id: sourceId, rest } = extractBlockId(prefix.body);
+  const body = rest.trimEnd();
+  const spans = findInlineFieldSpans(body);
+  const protectedBody = protectMarkdownSyntax(body);
+  const isSign = (offset: number) => !protectedBody.contains(offset) &&
+    !spans.some((span) => span.from <= offset && offset < span.to);
+  const lastSign = Math.max(-1, ...[...body.matchAll(new RegExp(TASKS_EMOJI_SIGNIFIER.source, 'gu'))]
+    .map((match) => match.index).filter(isSign));
+  const lastField = Math.max(-1, ...spans.filter((span) => TASKS_FIELD.test(span.key)).map((span) => span.from));
+
+  const edits: Array<{ from: number; to: number; text: string }> = [];
+  const additions: string[] = [];
+  const setDate = (key: keyof typeof EMOJI_DATES, value: string | null) => {
+    const { signs, written } = EMOJI_DATES[key];
+    const field = activeSpan(spans, key);
+    const sign = [...body.matchAll(new RegExp(`([${signs}]\\uFE0F?\\s*)\\d{4}-\\d{2}-\\d{2}`, 'gu'))]
+      .find((match) => isSign(match.index));
+    if (field && (field.value.trim() || !sign)) {
+      edits.push({ from: field.from, to: field.to, text: value ? formatInlineField(field.key, value) : '' });
+    } else if (sign) {
+      edits.push({ from: sign.index, to: sign.index + sign[0].length, text: value ? sign[1] + value : '' });
+    } else if (value) {
+      // Tasks reads a line from its end: continue the format found there
+      additions.push(lastField > lastSign && !endsInTasksText(body) ? formatInlineField(key, value) : `${written} ${value}`);
+    }
+  };
+  if (nextInstance) {
+    if (intended.fields.due !== state.fields.due) setDate('due', intended.fields.due);
+    if (intended.fields.scheduled !== state.fields.scheduled) setDate('scheduled', intended.fields.scheduled);
+  }
+  if (opts.writeCompletionDate && (statusChanged || nextInstance)) setDate('completion', intended.fields.completion);
+
+  let edited = body;
+  for (const edit of edits.sort((a, b) => b.from - a.from)) {
+    let { from, to } = edit;
+    if (!edit.text) {
+      if (from > 0) while (from > 0 && /\s/.test(edited[from - 1])) from--;
+      else while (to < edited.length && /\s/.test(edited[to])) to++;
+    }
+    const fuse = !edit.text && from > 0 && to < edited.length && !/\s/.test(edited[to]);
+    edited = edited.slice(0, from) + (fuse ? ' ' : edit.text) + edited.slice(to);
+  }
+  const line = prefix.prefix.slice(0, prefix.statusOffset) + opts.status + prefix.prefix.slice(prefix.statusOffset + 1) +
+    [edited, ...additions].filter(Boolean).join(' ') + (opts.idSuffix || (sourceId ? ` ^${sourceId}` : ''));
+  return { line, intended };
 }

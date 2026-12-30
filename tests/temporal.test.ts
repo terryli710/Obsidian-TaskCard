@@ -1,3 +1,4 @@
+import { formatQueryDate, parseQueryDate } from '../src/query/queryDate';
 import moment from 'moment';
 import { parseIsoScheduleValue } from '../src/taskModule/fieldSyntax';
 import {
@@ -145,5 +146,85 @@ describe('short dotted YY.MM.DD dates', () => {
     expect(parseIsoScheduleValue('2026.08.10')).toBeNull();
     expect(parseIsoScheduleValue('8.10')).toBeNull();
     expect(parseIsoScheduleValue('26.8.10')).toBeNull();
+  });
+});
+
+describe('day-first D.M.YYYY dates', () => {
+  it('reads the day before the month, with or without leading zeros', () => {
+    for (const typed of ['01.02.2027', '1.2.2027']) {
+      expect(parseScheduleInput(typed)).toEqual({
+        isRecurring: false,
+        date: '2027-02-01',
+        string: '2027-02-01'
+      });
+    }
+    expect(parseScheduleInput('30.12.2026')?.date).toBe('2026-12-30');
+  });
+
+  it('accepts an optional time', () => {
+    expect(parseScheduleInput('1.2.2027 9:30')?.string).toBe('2027-02-01T09:30');
+    expect(parseScheduleInput('1.2.2027, 18:00')?.string).toBe('2027-02-01T18:00');
+  });
+
+  it('rejects impossible dates and times', () => {
+    expect(parseIsoScheduleValue('30.02.2027')).toBeNull();
+    expect(parseIsoScheduleValue('12.31.2026')).toBeNull();
+    expect(parseIsoScheduleValue('1.2.2027 24:00')).toBeNull();
+  });
+});
+
+describe('days written without a year, over the turn of the year', () => {
+  const on = (year: number, month: number, day: number) =>
+    jest.useFakeTimers().setSystemTime(new Date(year, month - 1, day, 10, 0));
+  afterEach(() => { jest.useRealTimers(); });
+  const read = (text: string) => parseScheduleInput(text)?.string ?? null;
+
+  it.each([
+    // weeks begin on Monday; 2026 has a week 53, which is running on 30 December
+    ['KW 3', '2027-01-18'], ['kw3', '2027-01-18'], ['KW 1', '2027-01-04'], ['week 3', '2027-01-18'],
+    ['KW 52', '2027-12-27'], ['KW 53', '2026-12-30'],
+    ['5.1.', '2027-01-05'], ['05.01.', '2027-01-05'], ['5.1', '2027-01-05'], ['5.1. 9:30', '2027-01-05T09:30'],
+    ['29.12.', '2027-12-29'], ['30.12.', '2026-12-30'], ['31.12.', '2026-12-31'], ['29.2.', '2028-02-29'],
+    ['jan 5', '2027-01-05'], ['5 jan', '2027-01-05'], ['january 5th', '2027-01-05'], ['1/5', '2027-01-05'],
+    ['jan 5 at 3pm', '2027-01-05T15:00'], ['jan 5 noon', '2027-01-05T12:00'],
+    ['dec 29', '2027-12-29'], ['dec 30', '2026-12-30'], ['dec 31', '2026-12-31'], ['feb 29', '2028-02-29'],
+    ['monday', '2027-01-04'], ['wednesday', '2026-12-30'], ['friday', '2027-01-01'], ['the 5th', '2027-01-05'],
+    ['tomorrow', '2026-12-31'], ['9am', '2026-12-30T09:00']
+  ])('30 December 2026: %s is %s', (text, date) => {
+    on(2026, 12, 30);
+    expect(read(text)).toBe(date);
+  });
+
+  it.each([
+    ['yesterday', '2026-12-29'], ['last monday', '2026-12-21'], ['jan 5 2026', '2026-01-05'], ['5.1.2026', '2026-01-05']
+  ])('a past day someone asks for stays in the past: %s', (text, date) => {
+    on(2026, 12, 30);
+    expect(read(text)).toBe(date);
+  });
+
+  it.each(['KW 0', 'KW 54', '31.2.', '5.13.', '32.1.', '5.1. 25:00'])('%s is no date', (text) => {
+    on(2026, 12, 30);
+    expect(read(text)).toBeNull();
+  });
+
+  it('counts from the new year once it has begun', () => {
+    on(2027, 1, 1);
+    expect([read('KW 53'), read('KW 1'), read('5.1.'), read('dec 31'), read('jan 1')])
+      .toEqual(['2027-01-01', '2027-01-04', '2027-01-05', '2027-12-31', '2027-01-01']);
+  });
+
+  it('a query range means this year, for every way to write the day', () => {
+    on(2026, 12, 30);
+    const day = (text: string) => formatQueryDate(parseQueryDate(text));
+    expect(['jan 5', '5.1.', 'KW 3', '31.12.'].map(day)).toEqual(['2026-01-05', '2026-01-05', '2026-01-12', '2026-12-31']);
+  });
+
+  it('text a note already holds means the nearest such day, so an overdue one stays overdue', () => {
+    on(2026, 12, 30);
+    const stored = (text: string) => parseScheduleInput(text, true)?.string;
+    expect(['jan 5', '5.1.', 'KW 3'].map(stored)).toEqual(['2027-01-05', '2027-01-05', '2027-01-18']);
+    on(2027, 1, 20);
+    expect(['jan 5', '5.1.', 'KW 3', 'dec 31', 'dec 31 2027', 'in 9 months'].map(stored))
+      .toEqual(['2027-01-05', '2027-01-05', '2027-01-18', '2026-12-31', '2027-12-31', '2027-10-20']);
   });
 });

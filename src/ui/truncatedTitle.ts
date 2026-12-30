@@ -76,12 +76,10 @@ export function truncatedTitle(node: HTMLElement, content: string | TaskMarkdown
     if (tooltip || !clipped() || !node.isConnected) return;
     activeTooltips.get(doc)?.();
     activeTooltips.set(doc, hide);
-    tooltip = doc.createElement('div');
-    tooltip.className = 'task-card-title-tooltip';
+    tooltip = win.createDiv({ cls: 'task-card-title-tooltip' });
     tooltip.id = `task-card-title-tooltip-${++nextTooltipId}`;
     tooltip.setAttribute('role', 'tooltip');
-    const text = tooltip.appendChild(doc.createElement('div'));
-    text.className = 'task-card-title-tooltip-content';
+    const text = tooltip.createDiv({ cls: 'task-card-title-tooltip-content' });
     if (typeof content === 'string') text.textContent = content;
     else {
       // Reveal the already-rendered title at 140ms, including formatting.
@@ -90,9 +88,7 @@ export function truncatedTitle(node: HTMLElement, content: string | TaskMarkdown
       renderedTooltip = taskMarkdown(text, { ...content, inline: true, onRendered: reposition });
       text.replaceChildren(...snapshot);
     }
-    const caption = tooltip.appendChild(doc.createElement('div'));
-    caption.className = 'task-card-title-tooltip-caption';
-    caption.textContent = 'Full task title';
+    tooltip.createDiv({ cls: 'task-card-title-tooltip-caption', text: 'Full task title' });
     tooltip.addEventListener('mouseenter', () => {
       pointerInsideTooltip = true;
       clearTimers();

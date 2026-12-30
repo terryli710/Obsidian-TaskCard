@@ -2,6 +2,7 @@
 import '@testing-library/jest-dom';
 import { DefaultSettings, SettingStore } from '../../src/settings';
 import { ObsidianTask } from '../../src/taskModule/task';
+import { installDomHelpers } from '../__mocks__/obsidian';
 import { loadSvelte, srcPath, tick } from './testUtils';
 
 const WORK = { id: 'work', name: 'Work', color: '#f00' };
@@ -24,6 +25,7 @@ async function mount(name: string, props: Record<string, any>) {
   frames.push(frame);
   const doc = frame.contentDocument!;
   const win = frame.contentWindow! as any;
+  installDomHelpers(win);
   const Component = await loadSvelte(srcPath(`ui/${name}.svelte`));
   const component = new Component({ target: doc.body, props });
   mounted.push(component);
@@ -87,9 +89,11 @@ test.each(['Due', 'Schedule', 'Duration', 'Recurrence'])('popout %s ignores unre
   doc.querySelector('[role="button"]')!.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
   await tick();
   expect(doc.querySelector('input')).toBeNull();
+  expect(doc.querySelector('.is-editing')).toBeNull();
   doc.querySelector('[role="button"]')!.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
   await tick();
-  expect(doc.querySelector('input')).not.toBeNull();
+  // styles.css draws the field look on the chip that holds the input
+  expect(doc.querySelector('.is-editing')!.querySelector('input')).not.toBeNull();
 });
 
 test('popout project search and picker use its own document', async () => {

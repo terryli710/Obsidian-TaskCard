@@ -123,6 +123,20 @@ describe('Schedule suggestion commit', () => {
     return { syncManager, ...result };
   }
 
+  // The input is measured in a hidden element in the page: HTML typed or
+  // pasted into it must stay text there.
+  test('text typed as a date is never parsed as HTML', async () => {
+    const added = jest.spyOn(document.body, 'appendChild');
+    const { container } = renderEditing();
+    await fireEvent.click(container.querySelector('.task-card-schedule-container')!);
+    const input = container.querySelector('input.task-card-schedule') as HTMLInputElement;
+    await fireEvent.input(input, { target: { value: '<img src="x"> friday' } });
+    const measured = added.mock.calls.map(([node]) => node as HTMLElement).filter((node) => node.textContent?.includes('friday'));
+    expect(measured).toHaveLength(1);
+    expect(measured[0].children).toHaveLength(0);
+    added.mockRestore();
+  });
+
   test('one Enter on a highlighted suggestion applies it and closes the editor', async () => {
     const { container, syncManager } = renderEditing();
     await fireEvent.click(container.querySelector('.task-card-schedule-container')!);

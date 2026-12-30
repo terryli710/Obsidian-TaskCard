@@ -116,6 +116,11 @@
     } else {
         const parsedDuration = parseDurationInput(durationInputString);
         if (parsedDuration) {
+            // the suggestion list writes 01:30 as "1h 30m": still no change
+            if (duration && duration.hours * 60 + duration.minutes === parsedDuration.hours * 60 + parsedDuration.minutes) {
+                durationInputString = origDurationInputString;
+                return;
+            }
             duration = parsedDuration;
         } else {
             new Notice(`TaskCard: invalid duration format: ${durationInputString}`);
@@ -227,6 +232,7 @@ function parseDurationInput(input: string): { hours: number, minutes: number } |
     <span class="schedule-duration-padding"></span>
   {/if} -->
   <div class="task-card-duration-container {params.mode === 'single-line' ? 'mode-single-line' : 'mode-multi-line'}"
+    class:is-editing={interactiveMode && taskSyncManager.getTaskCardStatus('durationStatus') === 'editing'}
     class:suggestions-open={suggestionsOpen}
     on:click={interactiveMode ? toggleDurationEditMode : null}
     on:keydown={interactiveMode ? toggleDurationEditMode : null}

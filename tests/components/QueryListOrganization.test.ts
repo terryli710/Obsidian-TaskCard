@@ -146,3 +146,35 @@ test('matrix editor hides dormant list settings and preserves them when returnin
   expect(reopened.container.querySelector('[aria-label="Sort by"]')).toHaveValue('due');
   expect(reopened.container.querySelector('[aria-label="Completed last"]')).toBeChecked();
 });
+
+describe('the date range of a query', () => {
+  const type = async (container: Element, id: string, value: string) =>
+    fireEvent.input(container.querySelector(`#${id}`), { target: { value } });
+
+  // Germany, Britain and France write the day first, the date parser reads the month first
+  test.each(['de-DE', 'en-GB', 'fr-FR', 'en-US'])('is saved and read back as the same days on a %s system', async (locale) => {
+    const own = Date.prototype.toLocaleString;
+    const spy = jest.spyOn(Date.prototype, 'toLocaleString').mockImplementation(function (this: Date) { return own.call(this, locale); });
+    const props = fixture('editMode: true');
+    const { container, unmount } = editor(props);
+    await type(container, 'startDateInput', '2027-02-01');
+    await type(container, 'endDateInput', '2027-02-28 15:00');
+    await fireEvent.click(container.querySelector('.save-button'));
+    await waitFor(() => expect(readQuery(props)).toContain('editMode: false'));
+    expect(readQuery(props)).toContain('schedule: ["2027-02-01","2027-02-28 15:00"]');
+    unmount();
+    const again = editor(props, reopen(props));
+    expect((again.container.querySelector('#startDateInput') as HTMLInputElement).value).toBe('2027-02-01');
+    again.unmount();
+    spy.mockRestore();
+  });
+
+  test('stays as written when only something else is changed', async () => {
+    const props = fixture('schedule: ["today","2027-07-05"]\neditMode: true');
+    const { container } = editor(props);
+    await fireEvent.change(container.querySelector('select[aria-label="Sort by"]'), { target: { value: 'title' } });
+    await fireEvent.click(container.querySelector('.save-button'));
+    await waitFor(() => expect(readQuery(props)).toContain('editMode: false'));
+    expect(readQuery(props)).toContain('schedule: ["today","2027-07-05"]');
+  });
+});

@@ -34,6 +34,9 @@
     // Keep UI state there, scoped by file and task identity, without writing it
     // into Markdown or sharing it with another pane showing the same note.
     private displayParamsByView = new WeakMap<Element, Map<string, TaskDisplayParams>>();
+    // The same maps by document ID. A replacement section can still be detached
+    // when its cards are built, and then it cannot reach its pane.
+    private displayParamsByDocument = new Map<string, Map<string, TaskDisplayParams>>();
     private pendingVisualsByDocument = new Map<string, {
       visuals: Map<string, HTMLElement>;
       expiry: number;
@@ -155,7 +158,8 @@
         states = new Map();
         this.displayParamsByView.set(view, states);
       }
-      const { sourcePath, mdSectionInfo, lineStartInSection } = taskSync.taskMetadata;
+      const { sourcePath, mdSectionInfo, lineStartInSection, ctx } = taskSync.taskMetadata;
+      if (ctx?.docId) this.displayParamsByDocument.set(ctx.docId, states);
       if (!mdSectionInfo || lineStartInSection == null) return;
       const key = taskVisualKey(sourcePath, mdSectionInfo.text.split('\n'),
         mdSectionInfo.lineStart + lineStartInSection);
@@ -276,7 +280,8 @@
         .slice(mdSectionInfo.lineStart, mdSectionInfo.lineEnd + 1).join('\n');
       const sectionLines = mdSectionContent.split('\n');
       const view = sectionDiv.closest('.markdown-preview-view');
-      const displayStates = view && this.displayParamsByView.get(view);
+      const displayStates = view ? this.displayParamsByView.get(view)
+        : this.displayParamsByDocument.get(ctx.docId);
       const taskSyncs: ObsidianTaskSyncProps[] = taskItems.flatMap(
         (taskItemEl) => {
           const parentList = taskItemEl.parentElement;

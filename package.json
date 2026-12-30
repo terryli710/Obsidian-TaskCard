@@ -1,6 +1,6 @@
 {
   "name": "obsidian-taskcard",
-  "version": "0.5.14",
+  "version": "0.5.15",
   "description": "Task formatter with card view.",
   "main": "index.js",
   "scripts": {

@@ -10,6 +10,7 @@
   import Check from 'lucide-svelte/dist/svelte/icons/check.svelte';
   import Plus from 'lucide-svelte/dist/svelte/icons/plus.svelte';
   import { buildPickerOptions } from "../taskModule/project/pickerOptions";
+  import { openSurface } from "./openSurface";
 
   export let taskSyncManager: ObsidianTaskSyncManager;
   export let params: TaskDisplayParams;
@@ -192,7 +193,7 @@
 </script>
 
 {#if params.mode === "single-line"}
-  <div class="task-card-project">
+  <div class="task-card-project" class:has-project={!!project}>
     {#if project}
       <span
       class="project-color"
@@ -209,7 +210,7 @@
            first and checked, the registered projects in settings order, the
            projects found only on Markdown tasks, and a row that creates the
            typed name -->
-      <div class="project-popup" bind:this={projectPopup} use:dismissOnOutsideInteraction>
+      <div class="project-popup" bind:this={projectPopup} use:dismissOnOutsideInteraction use:openSurface>
         <input
           type="text"
           class="project-search"

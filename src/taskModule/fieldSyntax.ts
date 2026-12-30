@@ -264,6 +264,7 @@ export function stripTaskSyntaxForDisplay(
 const EMOJI_DATE_KEYS: Record<string, KnownFieldKey | 'start' | 'created' | 'cancelled'> = {
   '📅': 'due',
   '🗓': 'due',
+  '📆': 'due',
   '⏳': 'scheduled',
   '⌛': 'scheduled',
   '✅': 'completion',
@@ -282,14 +283,14 @@ const EMOJI_PRIORITY: Record<string, Priority> = {
 
 /** Matches any Tasks-format emoji signifier (used to detect foreign dialect). */
 export const TASKS_EMOJI_SIGNIFIER =
-  /[📅🗓⏳⌛✅🛫➕❌🔺⏫🔼🔽⏬🔁]/u;
+  /[📅📆🗓⏳⌛✅🛫➕❌🔺⏫🔼🔽⏬🔁]/u;
 
 const EMOJI_DATE_FIELD =
-  /([📅🗓⏳⌛✅🛫➕❌])️?\s*(\d{4}-\d{2}-\d{2})/gu;
+  /([📅📆🗓⏳⌛✅🛫➕❌])️?\s*(\d{4}-\d{2}-\d{2})/gu;
 const EMOJI_PRIORITY_FIELD = /([🔺⏫🔼🔽⏬])️?/gu;
 // recurrence text runs until the next emoji signifier, inline field, or EOL
 const EMOJI_RECURRENCE_FIELD =
-  /🔁️?\s*([^📅🗓⏳⌛✅🛫➕❌🔺⏫🔼🔽⏬🔁[(]*)/u;
+  /🔁️?\s*([^📅📆🗓⏳⌛✅🛫➕❌🔺⏫🔼🔽⏬🔁[(]*)/u;
 
 export interface ExtractedEmojiFields {
   known: Partial<Record<KnownFieldKey, string>>;
@@ -410,14 +411,18 @@ export function priorityNumberToWord(priority: Priority): string | null {
 const ISO_DATE_TIME = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}))?$/;
 
 // Short dotted form used in real notes: `26.08.10` is 2026-08-10.
-const SHORT_DOTTED_DATE_TIME = /^(\d{2})\.(\d{2})\.(\d{2})(?:[T ](\d{2}):(\d{2}))?$/;
+const SHORT_DOTTED_DATE_TIME = /^(?<year>\d{2})\.(?<month>\d{2})\.(?<day>\d{2})(?:[T ](?<hour>\d{2}):(?<minute>\d{2}))?$/;
 
-function parseShortDottedScheduleValue(value: string): ScheduleDate | null {
-  const match = value.match(SHORT_DOTTED_DATE_TIME);
-  if (!match) return null;
-  const year = 2000 + Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
+// Countries that write dates with dots put the day first: `1.2.2027` is
+// 1 February. The natural-language parser would read it as 2 January.
+const DAY_FIRST_DATE_TIME = /^(?<day>\d{1,2})\.(?<month>\d{1,2})\.(?<year>\d{4})(?:(?:T|,? +)(?<hour>\d{1,2}):(?<minute>\d{2}))?$/;
+
+function parseDottedScheduleValue(value: string): ScheduleDate | null {
+  const parts = (SHORT_DOTTED_DATE_TIME.exec(value) ?? DAY_FIRST_DATE_TIME.exec(value))?.groups;
+  if (!parts) return null;
+  const year = Number(parts.year) + (parts.year.length === 2 ? 2000 : 0);
+  const month = Number(parts.month);
+  const day = Number(parts.day);
   const probe = new Date(Date.UTC(year, month - 1, day));
   if (
     probe.getUTCFullYear() !== year ||
@@ -426,11 +431,12 @@ function parseShortDottedScheduleValue(value: string): ScheduleDate | null {
   ) {
     return null;
   }
-  if (match[4] !== undefined && (Number(match[4]) > 23 || Number(match[5]) > 59)) return null;
+  if (parts.hour !== undefined && (Number(parts.hour) > 23 || Number(parts.minute) > 59)) return null;
+  const pad = (part: string) => part.padStart(2, '0');
   const schedule: ScheduleDate = {
     isRecurring: false,
-    date: `${year}-${match[2]}-${match[3]}`,
-    ...(match[4] !== undefined ? { time: `${match[4]}:${match[5]}` } : {}),
+    date: `${year}-${pad(parts.month)}-${pad(parts.day)}`,
+    ...(parts.hour !== undefined ? { time: `${pad(parts.hour)}:${parts.minute}` } : {}),
     string: ''
   };
   schedule.string = formatScheduleValue(schedule);
@@ -439,12 +445,13 @@ function parseShortDottedScheduleValue(value: string): ScheduleDate | null {
 
 /**
  * Fast-path parse of the canonical date grammar (`YYYY-MM-DD[THH:mm]`) plus
- * the short dotted form `YY.MM.DD[ HH:mm]`, which is canonicalized to ISO.
+ * the dotted forms `YY.MM.DD[ HH:mm]` and `D.M.YYYY[ HH:mm]`, which are
+ * canonicalized to ISO.
  */
 export function parseIsoScheduleValue(value: string): ScheduleDate | null {
   const trimmed = value.trim();
   const match = trimmed.match(ISO_DATE_TIME);
-  if (!match) return parseShortDottedScheduleValue(trimmed);
+  if (!match) return parseDottedScheduleValue(trimmed);
   return {
     isRecurring: false,
     date: match[1],

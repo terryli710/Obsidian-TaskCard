@@ -2,29 +2,32 @@
 
 **See your tasks clearly.**
 
-If you manage tasks in Obsidian, Task Card turns your Markdown tasks into cards without compromise. You can expand them, complete them, and gather them into a list or matrix. Meanwhile, your notes stay in plain Markdown.
+Task Card turns the Markdown tasks in your Obsidian notes into cards you can open, edit, check off, and gather into a list or matrix, while your notes stay plain Markdown.
 
-![Add #TaskCard to a task and it becomes a card.](assets/readme/hero.gif)
+![Type a task with #TaskCard, switch to Reading view, and it is a card. Open it and add a due date.](assets/readme/first-card.gif)
 
-**Install:** In Obsidian, open **Settings → Community plugins → Browse**, search for **Task Card**, click **Install**, and then **Enable**. Query lists and the matrix also require [Dataview](https://github.com/blacksmithgu/obsidian-dataview).
+**Install:** In Obsidian, open **Settings → Community plugins**. If they are off, click **Exit Restricted mode** (**Turn on community plugins** in older versions). Click **Browse**, search for **Task Card**, click **Install** and then **Enable**, and close the settings. Query lists and the matrix also require [Dataview](https://github.com/blacksmithgu/obsidian-dataview).
 
 [Open in Obsidian](obsidian://show-plugin?id=task-card) · [Community page](https://community.obsidian.md/plugins/task-card) · [Latest release](https://github.com/terryli710/Obsidian-TaskCard/releases/latest) · [中文](README.zh-CN.md)
 
-## Make a task card
+## Your first card in 60 seconds
 
-Add `#TaskCard` to any Obsidian task:
+1. Add `#TaskCard` to a task in any note:
 
-```markdown
-- [ ] Book a weekend away #TaskCard
-```
+   ```markdown
+   - [ ] Book a weekend away #TaskCard
+   ```
 
-Click to expand the task card and check off subtasks. Don't like #TaskCard? You can change it to any tag you want.
+2. Switch the note to Reading view: press **Ctrl+E** (**Cmd+E** on a Mac), or click the book icon at the top right of the note. The task is now a card.
+3. Click the card to open it, then click **+** at its bottom right to add a due date, a project, or a description. For a date, type something like `friday` and press Enter.
+
+A closed card shows the title, the scheduled time, and the progress of its subtasks; open it to see the due date and the rest. Press the keys from step 2 again to go back to writing. While you write, the task stays a line of text, and the tag shows only when your cursor is on it. Don't like #TaskCard? You can change it to any tag you want in the Task Card settings.
 
 ## From one line to a full card
 
 ![Click + on a card to add a due date, a time, a duration, a priority, a project, a label and a repeat rule, then write subtasks in the description](assets/readme/grow.gif)
 
-Just click the + on the card to directly add a date, time, duration, priority, project, label, and repeat rule. Add checkboxes in the description to create subtasks.
+Open a card and click **+** to add a date, duration, priority, project, label, or repeat rule. **Due** is the deadline, and **Scheduled** is when you plan to do it. Both also take a time, like `friday 3pm`. To create subtasks, start each line of the description with `- [ ]`.
 
 ## Open a card, check it off
 
@@ -54,7 +57,7 @@ sortBy: "due"
 ```
 ````
 
-Click **Edit** to customize your task form.
+Click **Edit** below the list to change these options in a form.
 
 ## Eisenhower matrix
 
@@ -66,7 +69,7 @@ Just add `display: "matrix"` to display your tasks as an Eisenhower matrix. We c
 
 ![Type a task with fields in Live Preview; the fields turn into small chips](assets/readme/chips.gif)
 
-In Live Preview, projects, dates, and repeat rules appear as small chips next to the text, keeping your notes readable as you write. You can also use a command to add tasks quickly: try the **Quick add task** command and type a natural language task, like `Review the draft tomorrow 3pm for 1h !high #writing @Studio every week`.
+In Live Preview, projects, dates, and repeat rules appear as small chips next to the text, keeping your notes readable as you write. You can also use a command to add tasks quickly: try the **Quick add task** command and type a natural language task, like `Review the draft tomorrow 3pm for 1h !high #writing @Studio every week`. The task goes into the note you have open, and the date becomes its due date. (`@Studio` works once Studio is one of your projects. You add projects from a card or in the Task Card settings.)
 
 ## Your theme. Your tasks.
 
@@ -80,13 +83,13 @@ Task Card pulls its colors and fonts directly from your Obsidian theme. We have 
 - [ ] Book flights to Tokyo #travel #TaskCard [priority:: high] [due:: 2026-12-16] [project:: Japan Trip] ^tc-b3xr9d
 ```
 
-- **Your notes stay yours.** Fields use Dataview inline fields, labels are just normal #hashtags, and task identity uses Obsidian's block IDs. Even if you delete the Task Card plugin, your tasks remain completely readable.
-- **Existing tasks just work.** Tasks from the [Tasks plugin](https://github.com/obsidian-tasks-group/obsidian-tasks) keep their original emoji or Dataview fields until you edit them through a card.
+- **Your notes stay yours.** Fields use Dataview inline fields, labels are just normal #hashtags. The first time you edit a card, its line also gets a short ID at the end, like `^tc-b3xr9d`, which is an Obsidian block ID. Even if you delete the Task Card plugin, your tasks remain completely readable.
+- **Existing tasks just work.** Tasks from the [Tasks plugin](https://github.com/obsidian-tasks-group/obsidian-tasks) keep their original emoji or Dataview fields until you edit them through a card. Ticking a task keeps its format too.
 - **Recurring tasks create themselves.** When you complete a repeating task, Task Card generates the next one using the Tasks recurrence syntax.
 
 ## Manual install
 
-Download `plugin-release.zip` from the [latest release](https://github.com/terryli710/Obsidian-TaskCard/releases/latest), put `main.js`, `manifest.json`, and `styles.css` into `.obsidian/plugins/task-card/`, and then enable Task Card.
+Download `main.js`, `manifest.json`, and `styles.css` from the [latest release](https://github.com/terryli710/Obsidian-TaskCard/releases/latest), and put them into the folder `.obsidian/plugins/task-card/` in your vault. Create the folder if it does not exist; `.obsidian` is a hidden folder. Restart Obsidian, open **Settings → Community plugins**, click **Exit Restricted mode** if community plugins are off, and turn on Task Card.
 
 ## Questions
 

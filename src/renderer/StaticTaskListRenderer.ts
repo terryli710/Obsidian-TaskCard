@@ -67,10 +67,8 @@ export class StaticTaskListRenderManager {
           if (el.closest('[data-taskcard-markdown]')) {
             // A query embedded in a task must not recursively query/render
             // that same task. Keep its code readable inside the description.
-            const pre = el.ownerDocument.createElement('pre');
-            const code = pre.appendChild(el.ownerDocument.createElement('code'));
-            code.textContent = source;
-            el.replaceChildren(pre);
+            el.replaceChildren();
+            el.createEl('pre').createEl('code', { text: source });
             return;
           }
           const blockLanguage = get(SettingStore).parsingSettings.blockLanguage;

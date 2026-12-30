@@ -13,7 +13,7 @@
     import FixedOptionsSelect from "./selections/FixedOptionsSelect.svelte";
     import ProjectSelection from "./selections/ProjectSelection.svelte";
     import TagSelect from "./selections/TagSelect.svelte";
-    import { SugarDate } from "../utils/sugarDate";
+    import { formatQueryDate, parseQueryDate } from "../query/queryDate";
     import { filePathSuggest } from "../utils/filePathSuggester";
 
     import QueryListControls from './QueryListControls.svelte';
@@ -33,11 +33,12 @@
 
     let presentation = normalizeListPresentation(querySyncManager.listPresentation);
 
-    let startDate = query.scheduleDateTimeQuery[0] ? new Date(query.scheduleDateTimeQuery[0]) : null;
-    let endDate = query.scheduleDateTimeQuery[1] ? new Date(query.scheduleDateTimeQuery[1]) : null;
+    const [savedStart, savedEnd] = query.scheduleDateTimeQuery;
+    let startDate = parseQueryDate(savedStart);
+    let endDate = parseQueryDate(savedEnd);
 
-    let startDateString = startDate? startDate.toLocaleString() : '';
-    let endDateString = endDate? endDate.toLocaleString() : '';
+    let startDateString = savedStart ?? '';
+    let endDateString = savedEnd ?? '';
 
     let filePath = query.filePathQuery;
     let displayMode: QueryDisplayMode = querySyncManager.displayMode
@@ -95,12 +96,9 @@
     }
 
     function saveDate() {
-        query.scheduleDateTimeQuery[0] = isValidDate(startDate) ? startDate.toLocaleString() : '';
-        query.scheduleDateTimeQuery[1] = isValidDate(endDate) ? endDate.toLocaleString() : '';
-    }
-
-    function isValidDate(date: Date) {
-        return date instanceof Date && !isNaN(date.getTime());
+        // a date nobody touched stays as the note has it
+        if (startDateString !== savedStart) query.scheduleDateTimeQuery[0] = startDate ? formatQueryDate(startDate) : '';
+        if (endDateString !== savedEnd) query.scheduleDateTimeQuery[1] = endDate ? formatQueryDate(endDate) : '';
     }
 
     function handleDateInput(event: any, queryName: 'startDate' | 'endDate') {
@@ -122,10 +120,10 @@
         }
         
         // Parse the date string
-        const time = SugarDate.create(value);
+        const time = parseQueryDate(value);
 
         // Validate the parsed time
-        if (!time || !isValidDate(time)) {
+        if (!time) {
             // logger.error(`Invalid date string: ${value}`);
             return;
         }
@@ -148,10 +146,7 @@
     }
 
     function isValidDateInput(value: string) {
-        if (!value) {
-            return false;
-        }
-        return isValidDate(SugarDate.create(value));
+        return parseQueryDate(value) !== null;
     }
 
     $: startDateInputIsValid = isValidDateInput(startDateString);

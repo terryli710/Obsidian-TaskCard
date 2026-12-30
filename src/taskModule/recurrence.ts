@@ -1,5 +1,5 @@
 import { RRule } from 'rrule';
-import { moment } from '../utils/obsidianMoment';
+import { isoDay, moment } from '../utils/obsidianMoment';
 import { ObsidianTask, ScheduleDate } from './task';
 import { extractBlockId, findInlineFieldSpans, isV2TaskId, mintTaskId, hasTaskIdentity } from './fieldSyntax';
 import type TaskCardPlugin from '..';
@@ -64,9 +64,7 @@ export function nextOccurrenceDate(
 }
 
 function shiftScheduleDate(sd: ScheduleDate, deltaDays: number): ScheduleDate {
-  const newDate = moment(sd.date, 'YYYY-MM-DD')
-    .add(deltaDays, 'days')
-    .format('YYYY-MM-DD');
+  const newDate = isoDay(moment(sd.date, 'YYYY-MM-DD').add(deltaDays, 'days'));
   return {
     ...sd,
     date: newDate,
@@ -109,7 +107,7 @@ export function advanceRecurringTask(task: ObsidianTask): ObsidianTask | null {
     : null;
   const referenceDate = reference
     ? reference.date
-    : moment().format('YYYY-MM-DD');
+    : isoDay(moment());
 
   const nextDate = nextOccurrenceDate(task.recurrence, referenceDate);
   if (!nextDate) return null;
@@ -138,7 +136,7 @@ export function advanceRecurringTask(task: ObsidianTask): ObsidianTask | null {
     };
   }
 
-  const metadata = { ...(task.metadata ?? {}) };
+  const metadata = { ...(task.metadata ?? {}), isNextInstance: true };
   delete metadata.syncMappings;
   nextTask.metadata = metadata;
 

@@ -10,6 +10,19 @@
 // api/appleCalendarAPI/, api/pullSyncCore.ts, settings/syncSettings/) import
 // these same definitions, so re-wiring the feature needs no type changes.
 
+import type { ObsidianTask } from '../taskModule/task';
+
+/** What the plugin calls on a calendar provider when one is present. */
+export interface TaskSyncProvider {
+  updateTask(task: ObsidianTask, original: ObsidianTask): Promise<SyncMappings>;
+  deleteTask(task: ObsidianTask): unknown;
+}
+
+/** Reads changes made in the calendar back into the notes. */
+export interface CalendarPull {
+  pullOnce(trigger: 'auto' | 'manual'): Promise<unknown>;
+}
+
 /** Task fields mirrored to a calendar provider, in canonical on-disk form.
  *  Stored at each sync so a pull engine can tell which side changed. */
 export interface SyncFingerprint {

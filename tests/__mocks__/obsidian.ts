@@ -879,12 +879,13 @@ function createElOrStub(tag: string): any {
 }
 
 /**
- * Install Obsidian's HTMLElement helpers onto the jsdom prototypes so DOM-touching
- * plugin code (settings tab, modals, svelte components) runs under jsdom tests.
+ * Install Obsidian's element helpers on a window: the HTMLElement methods and
+ * the window's own createEl/createDiv/createSpan. Obsidian sets up each popout
+ * the same way, so a test that mounts in an iframe calls this for its window.
  */
-function installDomHelpers(): void {
-  if (typeof HTMLElement === 'undefined') return;
-  const proto = HTMLElement.prototype as any;
+export function installDomHelpers(target: any = globalThis): void {
+  if (typeof target.HTMLElement === 'undefined') return;
+  const proto = target.HTMLElement.prototype;
   if (proto.createEl) return;
 
   function applyInfo(el: HTMLElement, info: any): void {
@@ -909,8 +910,17 @@ function installDomHelpers(): void {
     if (info.title) el.title = info.title;
   }
 
+  target.createEl = (tag: string, info?: any, callback?: (el: any) => void) => {
+    const el = target.document.createElement(tag);
+    applyInfo(el, info);
+    callback?.(el);
+    return el;
+  };
+  target.createDiv = (info?: any, callback?: (el: any) => void) => target.createEl('div', info, callback);
+  target.createSpan = (info?: any, callback?: (el: any) => void) => target.createEl('span', info, callback);
+
   proto.createEl = function (tag: string, info?: any, callback?: (el: any) => void) {
-    const el = document.createElement(tag);
+    const el = target.document.createElement(tag);
     applyInfo(el, info);
     this.appendChild(el);
     callback?.(el);
@@ -929,7 +939,7 @@ function installDomHelpers(): void {
     this.textContent = text;
   };
   proto.appendText = function (text: string) {
-    this.appendChild(document.createTextNode(text));
+    this.appendChild(target.document.createTextNode(text));
   };
   proto.addClass = function (...classes: string[]) {
     this.classList.add(...classes);

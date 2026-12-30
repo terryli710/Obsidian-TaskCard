@@ -263,6 +263,16 @@ describe('TaskDatabase', () => {
         ).toEqual(['t1']);
       });
 
+      it('reads a range that an older version saved on a German system', () => {
+        expect(
+          ids(
+            db.queryTasksByMultipleAttributes({
+              scheduleDateTimeQuery: ['3.7.2026, 00:00:00', '5.7.2026, 23:59:59']
+            })
+          )
+        ).toEqual(['t1']);
+      });
+
       it('any non-empty range excludes tasks without a schedule', () => {
         expect(
           ids(

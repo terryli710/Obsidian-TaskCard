@@ -22,7 +22,7 @@ import {
   priorityWordToNumber
 } from './fieldSyntax';
 import { parseScheduleInput } from './temporal';
-import { activeSpan, captureSourceLineState } from './taskLinePatch';
+import { activeSpan, captureSourceLineState, endsInTasksText } from './taskLinePatch';
 import { parseTaskLine, countTaskDescriptionLines } from '../utils/taskLine';
 import { protectMarkdownSyntax } from '../utils/markdownSyntax';
 
@@ -364,10 +364,10 @@ export class TaskParser {
 
       switch (attributeName) {
         case 'schedule':
-          task.schedule = tryParseAttribute('schedule', (val) => this.parseSchedule(val), attributeValue, 'other');
+          task.schedule = tryParseAttribute('schedule', (val) => this.parseSchedule(val, true), attributeValue, 'other');
           break;
         case 'due':
-          task.due = tryParseAttribute('due', (val) => this.parseSchedule(val), attributeValue, 'other');
+          task.due = tryParseAttribute('due', (val) => this.parseSchedule(val, true), attributeValue, 'other');
           break;
         case 'duration':
           task.duration = tryParseAttribute('duration', (val) => this.parseDuration(val), attributeValue, 'other');
@@ -403,15 +403,18 @@ export class TaskParser {
     const unusableKeys = new Set<KnownFieldKey>();
     this.applyKnownFields(task, inlineFields.known, errors, unusableKeys);
 
-    // A field-style line is later patched in place; emoji and legacy lines
-    // keep the canonical writer until their first card edit.
+    // A field-style line is later patched in place, an emoji line only when it
+    // is ticked; legacy lines keep the canonical writer until their first edit.
     const emojiFree =
       Object.keys(emojiFields.known).length === 0 &&
       emojiFields.priority === null &&
       emojiFields.foreign.length === 0;
-    if (matches.length === 0 && emojiFree) {
+    if (matches.length === 0) {
       task.metadata.sourceLineState = captureSourceLineState(task);
-    } else if (unusableKeys.size > 0) {
+      if (!emojiFree) task.metadata.sourceLineState.emoji = 'values';
+      else if (endsInTasksText(sourceMarkdown.split('\n', 1)[0])) task.metadata.sourceLineState.emoji = 'text';
+    }
+    if ((matches.length > 0 || !emojiFree) && unusableKeys.size > 0) {
       // The canonical writer cannot represent an empty or unparseable known
       // field, so carry it as a verbatim foreign field instead of dropping it.
       const spans = findInlineFieldSpans(fieldSourceLine);
@@ -472,7 +475,7 @@ export class TaskParser {
           applyOrReport(
             key,
             rawValue,
-            parseIsoScheduleValue(rawValue) ?? this.parseSchedule(rawValue),
+            parseIsoScheduleValue(rawValue) ?? this.parseSchedule(rawValue, true),
             (v) => (task.due = v)
           );
           break;
@@ -480,7 +483,7 @@ export class TaskParser {
           applyOrReport(
             key,
             rawValue,
-            parseIsoScheduleValue(rawValue) ?? this.parseSchedule(rawValue),
+            parseIsoScheduleValue(rawValue) ?? this.parseSchedule(rawValue, true),
             (v) => (task.schedule = v)
           );
           break;
@@ -682,8 +685,9 @@ export class TaskParser {
   }
 
 
-  parseSchedule(scheduleString: string): ScheduleDate | null {
-    return parseScheduleInput(scheduleString);
+  /** `stored`: the text comes from a note, not from someone typing it now. */
+  parseSchedule(scheduleString: string, stored = false): ScheduleDate | null {
+    return parseScheduleInput(scheduleString, stored);
   }
 
   parseDuration(durationString: string): Duration | null {

@@ -217,6 +217,19 @@ describe('Due (interactive edit flow)', () => {
     expect(input.value).toBe('2026-07-08');
   });
 
+  // The input is measured in a hidden element in the page: HTML typed or
+  // pasted into it must stay text there.
+  test('text typed as a date is never parsed as HTML', async () => {
+    const added = jest.spyOn(document.body, 'appendChild');
+    const { container } = renderInteractiveDue(dueDate('2026-07-08'));
+    const input = await openDueEditor(container);
+    await fireEvent.input(input, { target: { value: '<img src="x"> friday' } });
+    const measured = added.mock.calls.map(([node]) => node as HTMLElement).filter((node) => node.textContent?.includes('friday'));
+    expect(measured).toHaveLength(1);
+    expect(measured[0].children).toHaveLength(0);
+    added.mockRestore();
+  });
+
   test('the add-attribute transition focuses a fresh editor with suggestions open', async () => {
     const result = renderInteractiveDue(null);
     result.syncManager.taskCardStatus.dueStatus = 'editing';

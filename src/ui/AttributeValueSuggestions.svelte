@@ -6,6 +6,7 @@
     type AttributeValueKey,
     type AttributeValueSuggestion
   } from '../autoSuggestions/valueSuggestions';
+  import { openSurface } from './openSurface';
 
   export let field: AttributeValueKey;
   export let query = '';
@@ -65,7 +66,7 @@
   }
 </script>
 
-<div class="task-card-value-suggestions" role="listbox" aria-label={`${field} suggestions`}>
+<div class="task-card-value-suggestions" role="listbox" aria-label={`${field} suggestions`} use:openSurface>
   {#if suggestions.length > 0}
     {#each suggestions as suggestion, index}
       <button

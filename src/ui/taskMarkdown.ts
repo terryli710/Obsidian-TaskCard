@@ -39,8 +39,9 @@ export function taskMarkdown(node: HTMLElement, options: TaskMarkdownOptions) {
     const job = { component: owner, pending: true };
     rendering = job;
     owner.load();
-    const host = node.ownerDocument.createElement('div');
-    host.className = `task-card-markdown${next.inline ? ' task-card-markdown-inline' : ''}`;
+    const host = node.ownerDocument.defaultView.createDiv({
+      cls: `task-card-markdown${next.inline ? ' task-card-markdown-inline' : ''}`
+    });
     host.dataset.taskcardMarkdown = '';
     const protectedCode = protectCodeFields(next.markdown);
     ready = Promise.resolve().then(() => {

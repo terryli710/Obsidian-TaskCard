@@ -25,7 +25,13 @@
    shows a 1px accent ring. Accent means "where your keystrokes go" or "what
    Enter will apply"; selection and hover are always the neutral hover fill.
 
-   Chips: fill is the chip's own ink at 10%, hover 16%. */
+   Chips: fill is the chip's own ink at 10%, hover 16%.
+
+   Specificity, not !important: a declaration that must hold against
+   Obsidian's, a theme's or a component's own rule sits in a rule marked
+   `:not(#tc)`. No element has that id, so the selector still matches the
+   same elements and only gains the weight of an id. The few !important left
+   answer an !important in Obsidian or in a theme, named next to each. */
 body {
   --tc-float-bg: var(--background-primary);
   --tc-float-border: var(--background-modifier-border-hover);
@@ -87,7 +93,7 @@ body.theme-dark {
   border: 0;
   border-radius: var(--tc-row-radius);
   background: transparent;
-  box-shadow: none !important;
+  box-shadow: none !important; /* Origami: every button */
   color: var(--text-normal);
   font-size: var(--font-ui-small);
   font-weight: var(--font-normal, 400);
@@ -116,22 +122,29 @@ body.theme-dark {
 }
 
 /* a chip being edited becomes a field: same 21px pill, form-field fill,
-   accent ring, normal ink. !important because each chip's state classes
-   (day-only, passDue, hover...) carry scoped, higher-specificity fills. */
-.obsidian-taskcard .task-card-due-container:has(input),
-.obsidian-taskcard .task-card-schedule-container:has(input),
-.obsidian-taskcard .task-card-duration-container:has(input),
-.obsidian-taskcard .task-card-recurrence-container:has(input),
+   accent ring, normal ink. The fill and ink outrank each chip's state
+   classes (day-only, passDue, hover...), which are scoped and specific. */
+.obsidian-taskcard .task-card-due-container.is-editing,
+.obsidian-taskcard .task-card-schedule-container.is-editing,
+.obsidian-taskcard .task-card-duration-container.is-editing,
+.obsidian-taskcard .task-card-recurrence-container.is-editing,
 .obsidian-taskcard .task-card-label-input-container {
-  background-color: var(--tc-field-bg) !important;
   box-shadow: var(--tc-field-ring);
-  color: var(--text-normal) !important;
 }
 
-.obsidian-taskcard .task-card-due-container:has(input) svg,
-.obsidian-taskcard .task-card-schedule-container:has(input) svg,
-.obsidian-taskcard .task-card-duration-container:has(input) svg,
-.obsidian-taskcard .task-card-recurrence-container:has(input) svg {
+.obsidian-taskcard .task-card-due-container.is-editing:not(#tc),
+.obsidian-taskcard .task-card-schedule-container.is-editing:not(#tc),
+.obsidian-taskcard .task-card-duration-container.is-editing:not(#tc),
+.obsidian-taskcard .task-card-recurrence-container.is-editing:not(#tc),
+.obsidian-taskcard .task-card-label-input-container:not(#tc) {
+  background-color: var(--tc-field-bg);
+  color: var(--text-normal);
+}
+
+.obsidian-taskcard .task-card-due-container.is-editing svg,
+.obsidian-taskcard .task-card-schedule-container.is-editing svg,
+.obsidian-taskcard .task-card-duration-container.is-editing svg,
+.obsidian-taskcard .task-card-recurrence-container.is-editing svg {
   color: var(--text-muted);
 }
 
@@ -228,9 +241,10 @@ li.task-list-item[data-task='X'] li.obsidian-taskcard {
 }
 
 /* ...and an inline-level box takes the list's text-indent, which
-   hanging-indent themes set on the parent task (Obsidianite: -45px). */
-li.task-list-item[data-task='x'] :is(ul, ol):has(> li.obsidian-taskcard),
-li.task-list-item[data-task='X'] :is(ul, ol):has(> li.obsidian-taskcard) {
+   hanging-indent themes set on the parent task (Obsidianite: -45px).
+   taskItemSvelteAdapter.ts marks the lists that hold cards. */
+li.task-list-item[data-task='x'] :is(ul, ol).has-taskcards,
+li.task-list-item[data-task='X'] :is(ul, ol).has-taskcards {
   text-indent: 0;
 }
 
@@ -243,10 +257,10 @@ li.obsidian-taskcard[data-task='x'] :is(.task-card-content:not(.editing), .stati
 /* smaller, already muted text: fade it less */
 li.obsidian-taskcard[data-task='x'] :is(
   .single-line-recurrence,
-  .task-card-schedule-container:not(:has(input)),
-  .task-card-due-container:not(:has(input)),
-  .task-card-duration-container:not(:has(input)),
-  .task-card-recurrence-container:not(:has(input)),
+  .task-card-schedule-container:not(.is-editing),
+  .task-card-due-container:not(.is-editing),
+  .task-card-duration-container:not(.is-editing),
+  .task-card-recurrence-container:not(.is-editing),
   .task-card-labels a.tag,
   .task-card-project a.tag,
   .project-name-quiet,
@@ -260,11 +274,12 @@ li.obsidian-taskcard[data-task='x'] :is(.task-card-content, .static-task-card-co
   color: var(--text-normal);
 }
 
-/* !important for the same reason as the editing state above: the chips'
-   scoped state classes (ongoing, passDue...) are more specific. A chip that
-   is being edited keeps its field look. */
-li.obsidian-taskcard[data-task='x'] :is(.task-card-schedule-container, .task-card-due-container, .task-card-duration-container, .task-card-recurrence-container):not(:has(input)),
+/* The fill and ink outrank the chips' scoped state classes (ongoing,
+   passDue...), as in the editing state above. A chip that is being edited
+   keeps its field look. */
+li.obsidian-taskcard[data-task='x'] :is(.task-card-schedule-container, .task-card-due-container, .task-card-duration-container, .task-card-recurrence-container):not(.is-editing),
 li.obsidian-taskcard[data-task='x'] .task-card-labels a.tag {
+  /* Blue Topaz, Elegance, Sparkling Night: hovered tags */
   background-color: var(--tc-chip-neutral) !important;
   border-color: transparent;
   color: var(--text-muted) !important;
@@ -349,7 +364,7 @@ li.obsidian-taskcard-render-placeholder + li.task-list-item.obsidian-taskcard-mo
 .obsidian-taskcard-live {
   margin: 0;
   margin-inline-start: 0;
-  padding: 0 !important;
+  padding: 0 !important; /* Zen: every list item */
   background: transparent;
   border: none;
   gap: 0;
@@ -439,10 +454,9 @@ li.task-list-item + li.obsidian-taskcard {
    popover) must paint above its sibling cards. The hover lift's transform
    turns the hitbox into a stacking context, capping every descendant
    z-index inside the card — so the raise has to happen out here, on the
-   li that competes with the other cards. */
-li.obsidian-taskcard:has(.project-popup),
-li.obsidian-taskcard:has(.task-card-add-attribute-popover),
-li.obsidian-taskcard:has(.task-card-value-suggestions) {
+   li that competes with the other cards. Each popover marks its card
+   (openSurface.ts). */
+li.obsidian-taskcard.has-open-surface {
   position: relative;
   z-index: 10;
 }
@@ -507,8 +521,9 @@ li.obsidian-taskcard:has(.task-card-value-suggestions) {
    outranks keyframe animations, so the yellow has to be neutralized with an
    !important of our own and the wash painted on pseudo-elements instead.
    Where the class lands (verified via CDP, Obsidian 1.12):
-   - editor (LP/source): a text span inside the .cm-line (editor.addHighlights),
-     so the line-level treatment hangs off `.cm-line:has(...)`;
+   - editor (LP/source): a text span inside the .cm-line (editor.addHighlights).
+     The wash and the rail hang off that span but are placed against the
+     line, which Obsidian positions; the span itself stays unpositioned;
    - reading mode: the section wrapper (div.el-p / div.el-ul), never the
      rendered task card itself — so there is no card-specific flash path. */
 
@@ -526,12 +541,17 @@ body .is-flashing {
 }
 
 /* flash host: the whole editor line, or the reading-mode section block */
-.markdown-source-view .cm-line:has(.is-flashing),
 .markdown-preview-view .is-flashing {
   position: relative;
 }
 
-.markdown-source-view .cm-line:has(.is-flashing)::after,
+/* the span carries Obsidian's highlight blend mode, which would tint the
+   wash and the rail drawn inside it */
+.markdown-source-view .cm-line .is-flashing {
+  mix-blend-mode: normal;
+}
+
+.markdown-source-view .cm-line .is-flashing::after,
 .markdown-preview-view .is-flashing::after {
   content: '';
   position: absolute;
@@ -541,7 +561,7 @@ body .is-flashing {
   animation: taskcard-flash-wash 2.8s ease-out forwards;
 }
 
-.markdown-source-view .cm-line:has(.is-flashing)::before,
+.markdown-source-view .cm-line .is-flashing::before,
 .markdown-preview-view .is-flashing::before {
   content: '';
   position: absolute;
@@ -554,6 +574,12 @@ body .is-flashing {
   transform-origin: top;
   animation: taskcard-flash-rail 3.2s ease-out forwards;
   pointer-events: none;
+}
+
+/* a line can hold several flashing spans; paint its wash and rail once */
+.markdown-source-view .cm-line .is-flashing ~ .is-flashing::before,
+.markdown-source-view .cm-line .is-flashing ~ .is-flashing::after {
+  content: none;
 }
 
 @keyframes taskcard-flash-wash {
@@ -591,17 +617,6 @@ body .is-flashing {
 
 /* ---- end jump-to-task flash ---- */
 
-.obsidian-taskcard-list-item {
-  position: relative;
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  font: inherit;
-  outline: inherit;
-  background-color: inherit !important;
-}
-
-
 .task-card-single-line {
   display: flex;
   flex-direction: row;
@@ -621,41 +636,49 @@ body .is-flashing {
 /* Card checkboxes follow their text size, including smaller subtasks. Keep
    --checkbox-size in sync so the theme's checkmark uses the same geometry
    as the input instead of a 15px marker inside a hardcoded 20px box (#14).
-   Subtask checkboxes scale with the 0.85em subtask text (#5); the repeated
-   classes outrank theme rules that size task checkboxes with !important. */
+   Subtask checkboxes scale with the 0.85em subtask text (#5). The equal
+   minimum and maximum also hold where a theme sizes task checkboxes with
+   !important, because they clamp its width and height. */
 li.obsidian-taskcard input[type='checkbox'].task-card-checkbox,
-.task-card-description.task-card-description input[type='checkbox'].task-list-item-checkbox.task-list-item-checkbox {
-  --checkbox-size: max(12px, 1em) !important;
-  font-size: inherit !important;
-  width: var(--checkbox-size) !important;
-  height: var(--checkbox-size) !important;
-  min-width: var(--checkbox-size) !important;
-  min-height: var(--checkbox-size) !important;
-  max-width: var(--checkbox-size) !important;
-  max-height: var(--checkbox-size) !important;
-  padding: 0 !important;
+.task-card-description input[type='checkbox'].task-list-item-checkbox {
   box-sizing: border-box;
   flex: none;
 }
 
+li.obsidian-taskcard input[type='checkbox'].task-card-checkbox:not(#tc),
+.task-card-description input[type='checkbox'].task-list-item-checkbox:not(#tc) {
+  --checkbox-size: max(12px, 1em);
+  font-size: inherit;
+  width: var(--checkbox-size);
+  height: var(--checkbox-size);
+  min-width: var(--checkbox-size);
+  min-height: var(--checkbox-size);
+  max-width: var(--checkbox-size);
+  max-height: var(--checkbox-size);
+  padding: 0;
+}
+
 /* Some themes remove checked borders while component styles keep them.
    Center the marker in the input's padding box in either case (#14). */
-li.obsidian-taskcard input[type='checkbox'].task-card-checkbox:checked::after,
-.task-card-description input[type='checkbox'].task-list-item-checkbox:checked::after {
-  top: 50% !important;
-  left: 50% !important;
-  transform: translate(-50%, -50%) !important;
+li.obsidian-taskcard input[type='checkbox'].task-card-checkbox:checked:not(#tc)::after,
+.task-card-description input[type='checkbox'].task-list-item-checkbox:checked:not(#tc)::after {
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
 }
 
 /* Themes can give clickable icons a toolbar-sized minimum width (Cupertino:
    40px). Project dots are fixed circles rather than toolbar controls (#13). */
 .obsidian-taskcard .project-color {
-  min-width: 10px !important;
-  min-height: 10px !important;
-  max-width: 10px !important;
-  max-height: 10px !important;
-  padding: 0 !important;
   box-sizing: border-box;
+}
+
+.obsidian-taskcard .project-color:not(#tc) {
+  min-width: 10px;
+  min-height: 10px;
+  max-width: 10px;
+  max-height: 10px;
+  padding: 0;
 }
 
 /* Obsidian's .task-list-item-checkbox carries a baseline offset
@@ -670,21 +693,27 @@ li.obsidian-taskcard input[type='checkbox'].task-list-item-checkbox {
    Topaz), or hide the input and paint a fake box in li::before
    (Obsidianite). Card and subtask checkboxes are laid out by the card, so
    pin their geometry and drop the theme's fake box (issue #1). */
+li.obsidian-taskcard input[type='checkbox'].task-list-item-checkbox:not(#tc),
+.task-card-description li.task-list-item > input[type='checkbox'].task-list-item-checkbox:not(#tc),
+.task-card-description li.task-list-item > p > input[type='checkbox'].task-list-item-checkbox:not(#tc) {
+  position: relative;
+  top: 0;
+  left: 0;
+  float: none;
+  opacity: 1;
+  margin: 0;
+  margin-inline-end: 0.6em;
+}
+
 li.obsidian-taskcard input[type='checkbox'].task-list-item-checkbox,
 .task-card-description li.task-list-item > input[type='checkbox'].task-list-item-checkbox,
 .task-card-description li.task-list-item > p > input[type='checkbox'].task-list-item-checkbox {
-  position: relative !important;
-  top: 0 !important;
-  left: 0 !important;
-  float: none !important;
-  opacity: 1 !important;
-  margin: 0 !important;
-  margin-inline-end: 0.6em !important;
+  margin-inline-start: 0 !important; /* Faded: -24px on task checkboxes */
 }
 
-li.obsidian-taskcard:not(.is-flashing)::before,
-.task-card-description li.task-list-item::before {
-  content: none !important;
+li.obsidian-taskcard:not(.is-flashing, #tc)::before,
+.task-card-description li.task-list-item:not(#tc)::before {
+  content: none;
 }
 
 /* The card owns subtask indentation (issue #7): subtask checkboxes line up
@@ -693,23 +722,29 @@ li.obsidian-taskcard:not(.is-flashing)::before,
    checkbox art (Obsidianite: 30px for the li::before box dropped above). */
 .task-card-description ul {
   margin: 0;
-  padding-inline-start: 0 !important;
 }
 
-.task-card-description ul ul {
-  padding-inline-start: 1.2em !important;
+.task-card-description ul:not(#tc) {
+  padding-inline-start: 0;
+}
+
+.task-card-description ul ul:not(#tc) {
+  padding-inline-start: 1.2em;
 }
 
 .task-card-description li {
-  margin-inline-start: 0 !important;
-  padding-inline-start: 0 !important;
+  margin-inline-start: 0 !important; /* Lagom: 45px on task items */
+}
+
+.task-card-description li:not(#tc) {
+  padding-inline-start: 0;
 }
 
 /* hanging-indent themes (Obsidianite: text-indent -45px on task items) would
    otherwise pull the card's text left over its checkbox */
-li.obsidian-taskcard,
-.task-card-description li.task-list-item {
-  text-indent: 0 !important;
+li.obsidian-taskcard:not(#tc),
+.task-card-description li.task-list-item:not(#tc) {
+  text-indent: 0;
 }
 
 
@@ -747,7 +782,7 @@ li.obsidian-taskcard,
   min-width: 0;
 }
 
-.obsidian-taskcard .task-card-single-line-right-container .task-card-project:has(.project-color) {
+.obsidian-taskcard .task-card-single-line-right-container .task-card-project.has-project {
   min-width: 20px; /* The fixed dot and its margins. */
 }
 
@@ -907,7 +942,7 @@ body .task-card-title-tooltip {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
-  column-gap: 6px;
+  gap: 0 6px;
   width: 100%;
   /* on the bar, not the left container, so the right-side toggle button
      centers on the chip row instead of floating high in a taller bar */
@@ -952,8 +987,8 @@ body .task-card-title-tooltip {
 }
 
 /* ghost 21px toggle in the expanded footer, same height as the chips and +.
-   !important on the fill: Obsidian's button:not(.clickable-icon) rule
-   (higher specificity than .task-card-button) paints a grey resting fill */
+   The fill outranks Obsidian's button:not(.clickable-icon) rule, which
+   paints a grey resting fill */
 .task-card-attribute-bottom-bar button.mode-toggle-button {
   width: 21px;
   height: 21px;
@@ -961,12 +996,18 @@ body .task-card-title-tooltip {
   min-height: 21px;
   border-radius: 999px;
   color: var(--text-muted);
-  background-color: transparent !important;
+}
+
+.task-card-attribute-bottom-bar button.mode-toggle-button:not(#tc) {
+  background-color: transparent;
 }
 
 .task-card-attribute-bottom-bar button.mode-toggle-button:hover {
-  background-color: var(--background-modifier-hover) !important;
   color: var(--text-normal);
+}
+
+.task-card-attribute-bottom-bar button.mode-toggle-button:hover:not(#tc) {
+  background-color: var(--background-modifier-hover);
 }
 
 .task-card-icon {
@@ -980,11 +1021,7 @@ body .task-card-title-tooltip {
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: none !important;
   background: none;
-  /* !important: themes pad every button (Cupertino's macOS rule is
-     body:is(.mod-macos) button), which squeezes the icon to 0px wide */
-  padding: 0 !important;
   cursor: pointer;
   width: calc(var(--icon-xs) + 10px);
   height: calc(var(--icon-xs) + 10px);
@@ -992,6 +1029,13 @@ body .task-card-title-tooltip {
   min-width: calc(var(--icon-xs) + 10px); /* Set minimum width */
   min-height: calc(var(--icon-xs) + 10px); /* Set minimum height */
   flex-shrink: 0; /* Prevent shrinking */
+}
+
+/* themes pad every button (Cupertino's macOS rule is
+   body:is(.mod-macos) button), which squeezes the icon to 0px wide */
+.task-card-button:not(#tc) {
+  box-shadow: none;
+  padding: 0;
 }
 
 .task-card-button:hover {
@@ -1002,9 +1046,9 @@ body .task-card-title-tooltip {
   color: var(--icon-color-hover);
 }
 
-.task-card-menu-button:active {
-  background: none !important;
-  box-shadow: none !important;
+.task-card-menu-button:active:not(#tc) {
+  background: none;
+  box-shadow: none;
 }
 
 .task-card-menu-button:active svg {
@@ -1027,14 +1071,21 @@ button.task-card-plus-button {
   min-height: 21px;
   border-radius: 999px;
   color: var(--text-muted);
-  background-color: transparent !important;
+}
+
+button.task-card-plus-button:not(#tc) {
+  background-color: transparent;
 }
 
 .task-card-attribute-bottom-bar button.task-card-plus-button:hover,
 button.task-card-plus-button:hover,
 button.task-card-plus-button[aria-expanded='true'] {
-  background-color: var(--tc-hover) !important;
   color: var(--text-normal);
+}
+
+button.task-card-plus-button:hover:not(#tc),
+button.task-card-plus-button[aria-expanded='true']:not(#tc) {
+  background-color: var(--tc-hover);
 }
 
 .task-card-add-attribute-button {
@@ -1123,7 +1174,9 @@ button.task-card-plus-button[aria-expanded='true'] {
   pointer-events: none;
 }
 
-.taskcard-quick-add-input {
+/* two classes: Obsidian fills a hovered textarea, and that fill would cover
+   the backdrop, which shows the typed text */
+.taskcard-quick-add-editor .taskcard-quick-add-input {
   position: absolute;
   inset: 0;
   border: 0;
@@ -1151,7 +1204,7 @@ button.task-card-plus-button[aria-expanded='true'] {
 
 .taskcard-quick-add-token-label.taskcard-quick-add-highlight,
 .taskcard-quick-add-chip.taskcard-quick-add-token-label {
-  background: color-mix(in srgb, var(--tag-background) 88%, white 12%);
+  background: color-mix(in srgb, var(--tag-background) 88%, #fff 12%);
 }
 
 .taskcard-quick-add-token-project.taskcard-quick-add-highlight,

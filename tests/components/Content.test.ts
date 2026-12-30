@@ -52,6 +52,18 @@ async function typeInto(editor: HTMLElement, text: string) {
 }
 
 describe('Content (interactive)', () => {
+  test('opening and leaving a title that holds a no-break space writes nothing', async () => {
+    const { container, syncManager } = renderContent('Pay\u00a0rent');
+    await fireEvent.blur(await openEditor(container));
+    expect(syncManager.updateObsidianTaskAttribute).not.toHaveBeenCalled();
+
+    const editor = await openEditor(container);
+    expect(editor.textContent).toBe('Pay\u00a0rent');
+    await typeInto(editor, 'Pay\u00a0rent today');
+    await fireEvent.blur(editor);
+    expect(syncManager.updateObsidianTaskAttribute).toHaveBeenCalledWith('content', 'Pay rent today');
+  });
+
   test('renders the original Markdown with the task source path', async () => {
     const markdown = 'Read [[Note#Details|the plan]] and **bold** ^fu-ev008 >> waiting';
     const syncManager = {

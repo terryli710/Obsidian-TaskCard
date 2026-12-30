@@ -285,6 +285,30 @@ describe('Reading view tasks in weekly-plan lists', () => {
     expect(cleared[0].obsidianTask.metadata.taskDisplayParams?.mode).toBeUndefined();
   });
 
+  it('keeps a card open when its replacement section is not attached to the pane yet', async () => {
+    const { plugin, app } = setup();
+    const source = '- [ ] New task #TaskCard\n- [ ] Other task #TaskCard';
+    (app.vault as any).__setFile('weekly.md', source);
+    const { sectionDiv, ctx } = sourceSection(source);
+    const preview = document.createElement('div');
+    preview.className = 'markdown-preview-view';
+    preview.appendChild(sectionDiv);
+    const manager = new TaskCardRenderManager(plugin);
+    plugin.taskCardRenderManager = manager;
+    const tasks = manager.constructTaskSync(sectionDiv, ctx);
+    const task = new ObsidianTaskSyncManager(plugin, tasks[0]);
+    task.updateObsidianTaskDisplayParams('mode', 'multi-line');
+    await task.updateObsidianTaskAttribute('description', 'A detail');
+
+    const detached = sourceSection((app.vault as any).__getContent('weekly.md'));
+    const refreshed = manager.constructTaskSync(detached.sectionDiv, detached.ctx);
+    expect(refreshed[0].obsidianTask.id).toMatch(/^tc-/);
+    expect(refreshed[0].obsidianTask.metadata.taskDisplayParams?.mode).toBe('multi-line');
+    expect(refreshed[1].obsidianTask.metadata.taskDisplayParams?.mode).toBeUndefined();
+    const otherPane = manager.constructTaskSync(detached.sectionDiv, { ...detached.ctx, docId: 'other-preview' });
+    expect(otherPane[0].obsidianTask.metadata.taskDisplayParams?.mode).toBeUndefined();
+  });
+
   it('keeps the previous card visuals visible until their replacements mount after a write', async () => {
     const { sectionDiv, plugin, ctx } = setup();
     const preview = document.createElement('div');

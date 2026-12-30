@@ -126,6 +126,24 @@ describe('Duration (interactive edit flow)', () => {
     );
   });
 
+  test('Enter in an untouched editor writes nothing', async () => {
+    const syncManager = makeSyncManager({ hours: 1, minutes: 30 });
+    const { container } = render(Duration, {
+      props: {
+        taskSyncManager: syncManager,
+        params: { mode: 'multi-line' },
+        displayDuration: false
+      }
+    });
+
+    await fireEvent.click(container.querySelector('.task-card-duration-container')!);
+    await fireEvent.keyDown(container.querySelector('input.task-card-duration')!, { key: 'Enter' });
+
+    expect(syncManager.updateObsidianTaskAttribute).not.toHaveBeenCalled();
+    expect(container.querySelector('input.task-card-duration')).toBeNull();
+    expect(container.querySelector('.duration-display')!.textContent).toContain('1h 30m');
+  });
+
   test('a 00:00 duration commits null (clears the duration)', async () => {
     const syncManager = makeSyncManager({ hours: 1, minutes: 15 });
     const { container } = render(Duration, {
